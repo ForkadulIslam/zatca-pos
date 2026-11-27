@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import { useLanguage } from '~/composables/useLanguage'
+
+const { dir, currentLang } = useLanguage()
+
+useHead({
+  htmlAttrs: {
+    dir: computed(() => dir.value),
+    lang: computed(() => currentLang.value)
+  }
+})
+</script>
+
+<template>
+  <div class="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 font-sans antialiased text-slate-800">
+    <slot />
+  </div>
+</template>
