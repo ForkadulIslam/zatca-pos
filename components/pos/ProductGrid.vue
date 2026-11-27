@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { 
-  Search, 
-  X, 
-  Package, 
-  Plus, 
-  LayoutGrid, 
-  Milk, 
-  Coffee, 
-  Utensils, 
-  Cookie, 
-  Apple, 
+import {
+  Search,
+  X,
+  Package,
+  Plus,
+  LayoutGrid,
+  Milk,
+  Coffee,
+  Utensils,
+  Cookie,
+  Apple,
   Sparkles,
   Barcode
 } from 'lucide-vue-next'
@@ -22,7 +22,6 @@ const productStore = useProductStore()
 const cartStore = useCartStore()
 const { t, isRtl } = useLanguage()
 
-// Map icon strings to Lucide components
 const categoryIconMap: Record<string, any> = {
   LayoutGrid,
   Milk,
@@ -33,6 +32,33 @@ const categoryIconMap: Record<string, any> = {
   Sparkles
 }
 
+const categoryIconByCatId: Record<string, any> = {
+  'cat-dairy': Milk,
+  'cat-beverages': Coffee,
+  'cat-pantry': Utensils,
+  'cat-snacks': Cookie,
+  'cat-produce': Apple,
+  'cat-household': Sparkles
+}
+
+const categoryAccentByCatId: Record<string, string> = {
+  'cat-dairy': 'from-sky-500 to-blue-600',
+  'cat-beverages': 'from-cyan-500 to-teal-600',
+  'cat-pantry': 'from-amber-500 to-orange-600',
+  'cat-snacks': 'from-rose-500 to-pink-600',
+  'cat-produce': 'from-emerald-500 to-green-600',
+  'cat-household': 'from-indigo-500 to-violet-600'
+}
+
+function getCartQty(productId: string): number {
+  return cartStore.items.find(i => i.product.id === productId)?.quantity ?? 0
+}
+
+function getCategoryCount(catId: string): number {
+  if (catId === 'cat-all') return productStore.products.length
+  return productStore.products.filter(p => p.category_id === catId).length
+}
+
 function handleProductClick(product: Product) {
   if (product.stock_quantity <= 0) return
   cartStore.addItem(product)
@@ -40,95 +66,142 @@ function handleProductClick(product: Product) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full overflow-hidden bg-slate-50/50">
+  <div class="flex flex-col h-full overflow-hidden bg-gradient-to-br from-slate-100 via-slate-100 to-emerald-50/40">
     <!-- Search & Category Filters Bar -->
-    <div class="p-3 bg-white border-b border-slate-200 shrink-0 space-y-2.5">
+    <div class="p-3 sm:p-4 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shrink-0 space-y-3 shadow-sm">
       <!-- Search Input -->
       <div class="relative flex items-center">
-        <Search class="absolute start-3 w-4 h-4 text-slate-400 pointer-events-none" />
+        <Search class="absolute start-3.5 w-4 h-4 text-emerald-600 pointer-events-none" />
         <input
           v-model="productStore.searchQuery"
           type="text"
           :placeholder="t('searchPlaceholder')"
-          class="w-full h-10 ps-9 pe-9 bg-slate-50 border border-slate-200 focus:border-brand-500 rounded-lg text-xs font-medium focus:outline-none focus:ring-2 focus:ring-brand-500/20 transition-all placeholder:text-slate-400"
+          class="w-full h-11 ps-10 pe-10 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-emerald-500/15 transition-all placeholder:text-slate-400"
         />
         <button
           v-if="productStore.searchQuery"
           @click="productStore.clearSearch()"
-          class="absolute end-2.5 p-1 text-slate-400 hover:text-slate-600 rounded-md"
+          class="absolute end-2.5 p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors"
         >
-          <X class="w-3.5 h-3.5" />
+          <X class="w-4 h-4" />
         </button>
       </div>
 
       <!-- Categories Pills -->
-      <div class="flex items-center space-x-2 rtl:space-x-reverse overflow-x-auto pb-1 scrollbar-none">
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5 scrollbar-none">
         <button
           v-for="cat in productStore.categories"
           :key="cat.id"
           @click="productStore.setCategory(cat.id)"
-          class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all shrink-0 border"
-          :class="productStore.selectedCategory === cat.id 
-            ? 'bg-brand-600 text-white border-brand-600 shadow-sm shadow-brand-600/20' 
-            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'"
+          class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 border"
+          :class="productStore.selectedCategory === cat.id
+            ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-md shadow-emerald-600/25'
+            : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-800'"
         >
-          <component 
-            :is="categoryIconMap[cat.icon || 'LayoutGrid'] || LayoutGrid" 
-            class="w-3.5 h-3.5" 
+          <component
+            :is="categoryIconMap[cat.icon || 'LayoutGrid'] || LayoutGrid"
+            class="w-4 h-4"
+            :class="productStore.selectedCategory === cat.id ? 'text-emerald-100' : 'text-slate-400'"
           />
           <span>{{ isRtl ? cat.name_ar : cat.name_en }}</span>
+          <span
+            class="px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums"
+            :class="productStore.selectedCategory === cat.id
+              ? 'bg-white/20 text-white'
+              : 'bg-slate-100 text-slate-500'"
+          >
+            {{ getCategoryCount(cat.id) }}
+          </span>
         </button>
       </div>
     </div>
 
     <!-- Product Grid Items -->
-    <div class="flex-1 overflow-y-auto p-3">
-      <div 
+    <div class="flex-1 overflow-y-auto p-3 sm:p-4">
+      <div
         v-if="productStore.filteredProducts.length > 0"
-        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5"
+        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-20 md:pb-4"
       >
         <button
           v-for="product in productStore.filteredProducts"
           :key="product.id"
           @click="handleProductClick(product)"
           :disabled="product.stock_quantity <= 0"
-          class="group relative flex flex-col justify-between text-start p-3 bg-white rounded-xl border border-slate-200 hover:border-brand-400 hover:shadow-md active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none h-40"
+          class="group relative flex flex-col justify-between text-start p-3.5 bg-white rounded-2xl border transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none min-h-[172px] overflow-hidden"
+          :class="getCartQty(product.id) > 0
+            ? 'border-emerald-500 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-500/10'
+            : 'border-slate-200/90 hover:border-emerald-400 hover:shadow-lg hover:shadow-slate-900/5 hover:-translate-y-0.5'"
         >
-          <!-- Top Row: Stock badge & Unit -->
-          <div class="flex items-center justify-between w-full text-[11px] font-medium">
-            <span 
-              class="px-1.5 py-0.5 rounded-md font-semibold"
-              :class="product.stock_quantity > 10 ? 'bg-emerald-50 text-emerald-700' : product.stock_quantity > 0 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700'"
+          <!-- Top Subtle Category Accent Bar -->
+          <div
+            class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r opacity-80 group-hover:opacity-100 transition-opacity"
+            :class="categoryAccentByCatId[product.category_id] || 'from-emerald-500 to-teal-500'"
+          ></div>
+
+          <!-- Active Cart Quantity Badge -->
+          <span
+            v-if="getCartQty(product.id) > 0"
+            class="absolute top-2.5 end-2.5 z-10 min-w-[26px] h-[26px] px-1.5 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-black font-mono tabular-nums flex items-center justify-center shadow-md shadow-emerald-600/30 ring-2 ring-white"
+          >
+            ×{{ getCartQty(product.id) }}
+          </span>
+
+          <!-- Top Row: Category Icon Badge & Stock -->
+          <div class="flex items-start justify-between w-full gap-2 pt-1">
+            <div
+              class="w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-sm"
+              :class="product.color || 'bg-slate-50 text-slate-600 border-slate-200'"
             >
-              {{ product.stock_quantity > 0 ? `${product.stock_quantity} ${t('inStock')}` : t('outOfStock') }}
-            </span>
-            <span class="text-slate-400 uppercase text-[10px] font-mono">
-              {{ product.unit }}
-            </span>
+              <component
+                :is="categoryIconByCatId[product.category_id] || Package"
+                class="w-5 h-5"
+              />
+            </div>
+
+            <div class="flex flex-col items-end gap-0.5" :class="getCartQty(product.id) > 0 ? 'me-7' : ''">
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums"
+                :class="product.stock_quantity > 10
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                  : product.stock_quantity > 0
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200/60'"
+              >
+                {{ product.stock_quantity > 0 ? `${product.stock_quantity} ${t('inStock')}` : t('outOfStock') }}
+              </span>
+              <span class="text-[10px] text-slate-400 uppercase font-mono">
+                {{ product.unit }}
+              </span>
+            </div>
           </div>
 
           <!-- Product Name & Barcode -->
-          <div class="my-auto py-1">
-            <h3 class="font-bold text-slate-800 text-xs sm:text-sm line-clamp-2 leading-snug group-hover:text-brand-700 transition-colors">
+          <div class="my-2.5">
+            <h3 class="font-bold text-slate-800 text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-emerald-700 transition-colors">
               {{ isRtl ? product.name_ar : product.name_en }}
             </h3>
-            <div class="flex items-center space-x-1 rtl:space-x-reverse text-[10px] text-slate-400 mt-1 font-mono">
-              <Barcode class="w-3 h-3 text-slate-400 shrink-0" />
+            <div class="flex items-center gap-1 text-[10px] text-slate-400 mt-1.5 font-mono">
+              <Barcode class="w-3 h-3 text-slate-300 shrink-0" />
               <span class="truncate">{{ product.barcode }}</span>
             </div>
           </div>
 
-          <!-- Bottom Row: Price in SAR & Quick Add Icon -->
-          <div class="flex items-end justify-between w-full pt-1.5 border-t border-slate-100">
+          <!-- Bottom Row: Price in SAR & Quick Add -->
+          <div class="flex items-end justify-between w-full pt-2 border-t border-slate-100">
             <div>
-              <div class="text-base sm:text-lg font-black text-brand-700 leading-none">
+              <div class="text-base sm:text-lg font-black text-slate-900 leading-none tabular-nums font-mono">
                 {{ product.price.toFixed(2) }}
-                <span class="text-[10px] font-bold text-slate-500">{{ t('sar') }}</span>
+                <span class="text-[11px] font-bold text-emerald-600 font-sans">{{ t('sar') }}</span>
               </div>
               <span class="text-[9px] text-slate-400">{{ isRtl ? 'شامل الضريبة' : 'VAT Incl.' }}</span>
             </div>
-            
-            <div class="w-7 h-7 rounded-lg bg-slate-100 group-hover:bg-brand-600 group-hover:text-white flex items-center justify-center text-slate-600 transition-colors">
+
+            <div
+              class="w-8 h-8 rounded-xl flex items-center justify-center transition-all shadow-sm"
+              :class="getCartQty(product.id) > 0
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-emerald-500/30'
+                : 'bg-slate-100 text-slate-600 group-hover:bg-gradient-to-br group-hover:from-emerald-600 group-hover:to-teal-600 group-hover:text-white'"
+            >
               <Plus class="w-4 h-4" />
             </div>
           </div>
@@ -136,12 +209,14 @@ function handleProductClick(product: Product) {
       </div>
 
       <!-- Empty State -->
-      <div 
-        v-else 
+      <div
+        v-else
         class="flex flex-col items-center justify-center h-full py-16 text-slate-400"
       >
-        <Package class="w-12 h-12 stroke-1 text-slate-300 mb-2" />
-        <p class="text-sm font-semibold text-slate-600">
+        <div class="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center mb-3 shadow-sm">
+          <Package class="w-8 h-8 stroke-1 text-slate-300" />
+        </div>
+        <p class="text-sm font-bold text-slate-700">
           {{ isRtl ? 'لم يتم العثور على أي منتج يطابق البحث' : 'No products found' }}
         </p>
         <p class="text-xs text-slate-400 mt-1">

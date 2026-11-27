@@ -11,7 +11,6 @@ const emit = defineEmits<{
   (e: 'open-discount'): void
 }>()
 
-// Global hotkeys (F9 for checkout, F8 for clear)
 function handleKeydown(e: KeyboardEvent) {
   if (e.key === 'F9') {
     e.preventDefault()
@@ -31,43 +30,41 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="p-3.5 bg-slate-50 border-t border-slate-200 shrink-0 space-y-3">
+  <div class="p-3.5 sm:p-4 bg-gradient-to-b from-slate-50 to-white border-t border-slate-200 shrink-0 space-y-3">
     <!-- Breakdown -->
-    <div class="space-y-1.5 text-xs text-slate-600">
+    <div class="space-y-1.5 text-xs text-slate-600 px-1">
       <div class="flex justify-between items-center">
         <span>{{ t('subtotalExclTax') }}</span>
-        <span class="font-mono font-semibold">{{ cartStore.summary.subtotal.toFixed(2) }} {{ t('sar') }}</span>
+        <span class="font-mono font-semibold tabular-nums">{{ cartStore.summary.subtotal.toFixed(2) }} {{ t('sar') }}</span>
       </div>
 
       <div class="flex justify-between items-center text-slate-500">
-        <span class="flex items-center space-x-1 rtl:space-x-reverse">
-          <span>{{ t('vatRate') }}</span>
-        </span>
-        <span class="font-mono font-semibold">{{ cartStore.summary.taxAmount.toFixed(2) }} {{ t('sar') }}</span>
+        <span>{{ t('vatRate') }}</span>
+        <span class="font-mono font-semibold tabular-nums">{{ cartStore.summary.taxAmount.toFixed(2) }} {{ t('sar') }}</span>
       </div>
 
       <div v-if="cartStore.summary.discountTotal > 0" class="flex justify-between items-center text-rose-600 font-semibold">
-        <span class="flex items-center space-x-1 rtl:space-x-reverse">
+        <span class="flex items-center gap-1">
           <Tag class="w-3 h-3" />
           <span>{{ t('discountTotal') }}</span>
         </span>
-        <span class="font-mono">-{{ cartStore.summary.discountTotal.toFixed(2) }} {{ t('sar') }}</span>
+        <span class="font-mono tabular-nums">-{{ cartStore.summary.discountTotal.toFixed(2) }} {{ t('sar') }}</span>
       </div>
     </div>
 
-    <!-- Grand Total Highlight -->
-    <div class="flex justify-between items-center pt-2.5 border-t border-slate-200">
+    <!-- Grand Total Highlight Card -->
+    <div class="flex justify-between items-center p-3 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50/40 border border-emerald-200/80 shadow-sm">
       <div>
-        <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+        <div class="text-xs font-extrabold text-emerald-950 uppercase tracking-wide">
           {{ t('netPayable') }}
         </div>
-        <div class="text-[10px] text-slate-400">
+        <div class="text-[10px] text-emerald-700/80 font-medium">
           {{ isRtl ? 'شامل ضريبة القيمة المضافة' : 'Including 15% VAT' }}
         </div>
       </div>
-      <div class="text-2xl font-black text-brand-700 font-mono tracking-tight">
+      <div class="text-2xl sm:text-3xl font-black text-emerald-700 font-mono tracking-tight tabular-nums">
         {{ cartStore.summary.grandTotal.toFixed(2) }}
-        <span class="text-xs font-bold text-slate-600">{{ t('sar') }}</span>
+        <span class="text-xs font-bold text-emerald-600 font-sans">{{ t('sar') }}</span>
       </div>
     </div>
 
@@ -76,16 +73,16 @@ onUnmounted(() => {
       <button
         @click="emit('open-discount')"
         :disabled="cartStore.items.length === 0"
-        class="h-12 px-3 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-40 rounded-xl text-xs font-bold text-slate-700 transition-colors flex items-center justify-center shrink-0"
+        class="h-12 px-3.5 bg-white border border-slate-200 hover:border-amber-300 hover:bg-amber-50 disabled:opacity-40 rounded-xl text-xs font-bold text-slate-700 transition-colors flex items-center justify-center shrink-0 shadow-sm"
         :title="t('applyDiscount')"
       >
-        <Tag class="w-4 h-4 text-slate-500" />
+        <Tag class="w-4 h-4 text-amber-600" />
       </button>
 
       <button
         @click="emit('checkout')"
         :disabled="cartStore.items.length === 0"
-        class="flex-1 h-12 bg-gradient-to-r from-brand-600 to-brand-700 hover:from-brand-500 hover:to-brand-600 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-sm shadow-md shadow-brand-600/25 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
+        class="flex-1 h-12 bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
       >
         <CreditCard class="w-5 h-5" />
         <span>{{ t('checkoutBtn') }}</span>

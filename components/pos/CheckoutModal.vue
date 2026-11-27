@@ -187,7 +187,7 @@ onUnmounted(() => {
   >
     <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh] border border-slate-200">
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+      <div class="px-6 py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-3 rtl:space-x-reverse">
           <div class="w-9 h-9 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center">
             <Receipt class="w-5 h-5" />

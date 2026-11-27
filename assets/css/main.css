@@ -38,22 +38,48 @@
 }
 
 /* Thermal receipt print styles (80mm width standard) */
+@page {
+  size: 80mm auto;
+  margin: 2mm;
+}
+
 @media print {
+  html,
+  body,
+  #__nuxt,
+  #__nuxt > div {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
   body * {
     visibility: hidden;
   }
-  #thermal-receipt, #thermal-receipt * {
-    visibility: visible;
+
+  #thermal-receipt,
+  #thermal-receipt * {
+    visibility: visible !important;
+    color: #000000 !important;
   }
+
   #thermal-receipt {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    margin: 0;
-    padding: 8px;
-    font-size: 12px;
-    color: black !important;
-    background: white !important;
+    position: static !important;
+    width: 76mm !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 2mm 3mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    background: #ffffff !important;
   }
 }

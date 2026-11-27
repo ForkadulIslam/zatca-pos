@@ -12,7 +12,7 @@ useHead({
 </script>
 
 <template>
-  <div class="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 font-sans antialiased text-slate-800">
+  <div class="h-screen w-screen overflow-hidden flex flex-col bg-slate-100 font-sans antialiased text-slate-800 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
     <slot />
   </div>
 </template>

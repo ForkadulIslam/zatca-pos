@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { 
-  Store, 
-  User, 
-  Languages, 
-  LogOut, 
-  Wifi, 
-  Clock, 
+import {
+  Store,
+  User,
+  Languages,
+  LogOut,
+  Wifi,
+  Clock,
   Maximize2,
   Inbox
 } from 'lucide-vue-next'
@@ -48,89 +48,88 @@ function toggleFullscreen() {
 </script>
 
 <template>
-  <header class="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between shrink-0 shadow-sm select-none">
+  <header class="bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white border-b border-white/10 px-4 py-2.5 flex items-center justify-between shrink-0 shadow-md select-none">
     <!-- Store & Register Branding -->
     <div class="flex items-center space-x-3 rtl:space-x-reverse">
-      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-700 flex items-center justify-center text-white shadow-md shadow-brand-500/20">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 ring-1 ring-white/20">
         <Store class="w-5 h-5" />
       </div>
       <div>
         <div class="flex items-center space-x-2 rtl:space-x-reverse">
-          <h1 class="font-bold text-slate-800 text-lg leading-tight">
+          <h1 class="font-extrabold text-white text-base sm:text-lg leading-tight tracking-tight">
             {{ isRtl ? 'بقالة الرضا والبركة' : 'Al-Reda Grocery POS' }}
           </h1>
-          <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-brand-50 text-brand-700 border border-brand-200">
+          <span class="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
             {{ t('register') }}
           </span>
         </div>
-        <p class="text-xs text-slate-400">
+        <p class="text-[11px] text-slate-400">
           {{ isRtl ? 'فرع السليمانية - الرياض • رقم ضريبي: 300078912300003' : 'Sulaimaniyah Branch • VAT: 300078912300003' }}
         </p>
       </div>
     </div>
 
     <!-- Center Info (Held carts & Time) -->
-    <div class="hidden md:flex items-center space-x-4 rtl:space-x-reverse">
-      <!-- Held orders badge if any -->
-      <div 
+    <div class="hidden md:flex items-center space-x-3 rtl:space-x-reverse">
+      <div
         v-if="cartStore.heldCarts.length > 0"
-        class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold rounded-lg animate-pulse"
+        class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1.5 bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold rounded-xl animate-pulse"
       >
-        <Inbox class="w-4 h-4 text-amber-600" />
+        <Inbox class="w-4 h-4 text-amber-300" />
         <span>{{ cartStore.heldCarts.length }} {{ isRtl ? 'فواتير معلقة' : 'Orders Held' }}</span>
       </div>
 
-      <div class="flex items-center space-x-1.5 rtl:space-x-reverse text-xs font-medium text-slate-500 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
-        <Clock class="w-3.5 h-3.5 text-slate-400" />
+      <div class="flex items-center space-x-1.5 rtl:space-x-reverse text-xs font-semibold text-slate-200 bg-white/10 px-3 py-1.5 rounded-xl border border-white/10 backdrop-blur-sm">
+        <Clock class="w-3.5 h-3.5 text-emerald-400" />
         <span class="tabular-nums font-mono">{{ currentTime }}</span>
       </div>
 
-      <div class="flex items-center space-x-1.5 rtl:space-x-reverse text-xs font-medium text-emerald-600 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-100">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+      <div class="flex items-center space-x-1.5 rtl:space-x-reverse text-xs font-semibold text-emerald-300 bg-emerald-500/15 px-3 py-1.5 rounded-xl border border-emerald-400/25">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-sm shadow-emerald-400"></span>
         <Wifi class="w-3.5 h-3.5" />
         <span>{{ t('online') }}</span>
       </div>
     </div>
 
     <!-- Actions & Cashier Profile -->
-    <div class="flex items-center space-x-2.5 rtl:space-x-reverse">
+    <div class="flex items-center space-x-2 rtl:space-x-reverse">
       <!-- Language Switcher -->
-      <button 
+      <button
         @click="toggleLanguage"
-        class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors border border-slate-200"
+        class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1.5 text-xs font-bold text-slate-100 bg-white/10 hover:bg-white/20 rounded-xl transition-colors border border-white/15"
         :title="isRtl ? 'Switch to English' : 'التحويل للعربية'"
       >
-        <Languages class="w-4 h-4 text-slate-500" />
+        <Languages class="w-4 h-4 text-emerald-400" />
         <span>{{ t('switchLang') }}</span>
       </button>
 
       <!-- Fullscreen button -->
-      <button 
+      <button
         @click="toggleFullscreen"
-        class="hidden sm:flex p-2 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200"
+        class="hidden sm:flex p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-xl transition-colors border border-white/10"
         title="Fullscreen"
       >
         <Maximize2 class="w-4 h-4" />
       </button>
 
       <!-- Cashier Info -->
-      <div v-if="authStore.currentCashier" class="flex items-center space-x-2 rtl:space-x-reverse pl-2 rtl:pl-0 rtl:pr-2 border-l rtl:border-l-0 rtl:border-r border-slate-200">
-        <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-slate-700 font-bold text-xs">
-          <User class="w-4 h-4 text-slate-600" />
+      <div v-if="authStore.currentCashier" class="flex items-center space-x-2.5 rtl:space-x-reverse ps-2.5 border-s border-white/15">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500/30 to-teal-500/30 border border-emerald-400/30 flex items-center justify-center text-emerald-200 font-bold text-xs">
+          <User class="w-4 h-4" />
         </div>
         <div class="text-xs hidden lg:block text-start">
-          <div class="font-bold text-slate-800 leading-tight">
+          <div class="font-bold text-white leading-tight">
             {{ isRtl ? authStore.currentCashier.name_ar : authStore.currentCashier.name_en }}
           </div>
-          <span class="text-[10px] text-brand-600 font-semibold uppercase tracking-wider">
+          <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
             {{ authStore.currentCashier.role }}
           </span>
         </div>
 
         <!-- Logout button -->
-        <button 
+        <button
           @click="handleLogout"
-          class="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors border border-transparent hover:border-rose-100"
+          class="p-2 text-rose-300 hover:text-white hover:bg-rose-500/25 rounded-xl transition-colors border border-transparent hover:border-rose-400/30"
           :title="t('logout')"
         >
           <LogOut class="w-4 h-4" />
