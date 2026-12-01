@@ -1,0 +1,283 @@
+<script setup lang="ts">
+import {
+  Store,
+  Package,
+  Languages,
+  LogOut,
+  ArrowLeft,
+  ArrowRight,
+  ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Menu,
+  X,
+  ListOrdered,
+  PlusCircle,
+  FolderPlus,
+  LayoutList,
+  ChevronDown,
+  ShoppingCart,
+  User
+} from 'lucide-vue-next'
+import { useAuthStore } from '~/stores/auth'
+import { useLanguage } from '~/composables/useLanguage'
+
+const authStore = useAuthStore()
+const { t, dir, currentLang, toggleLanguage, isRtl } = useLanguage()
+const route = useRoute()
+const router = useRouter()
+
+useHead({
+  htmlAttrs: {
+    dir: computed(() => dir.value),
+    lang: computed(() => currentLang.value)
+  }
+})
+
+onMounted(() => {
+  if (!authStore.isAuthenticated) {
+    navigateTo('/login')
+  }
+  syncViewport()
+  window.addEventListener('resize', syncViewport)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', syncViewport)
+})
+
+const isMobile = ref(false)
+const sidebarOpen = ref(false)
+const collapsed = ref(false)
+const productsGroupOpen = ref(true)
+
+function syncViewport() {
+  isMobile.value = window.innerWidth < 1024
+  if (!isMobile.value) sidebarOpen.value = false
+}
+
+function toggleSidebar() {
+  if (isMobile.value) {
+    sidebarOpen.value = !sidebarOpen.value
+  } else {
+    collapsed.value = !collapsed.value
+  }
+}
+
+watch(() => route.fullPath, () => {
+  if (isMobile.value) sidebarOpen.value = false
+})
+
+const pageTitle = computed(() => {
+  if (route.path.startsWith('/admin/products')) {
+    return route.query.new === '1' ? t('addProduct') : t('productsTab')
+  }
+  if (route.path.startsWith('/admin/categories')) {
+    return route.query.new === '1' ? t('addCategory') : t('categoriesTab')
+  }
+  return t('manage')
+})
+
+const catalogItems = computed(() => [
+  { to: '/admin/categories?new=1', label: t('addCategoryMenu'), icon: FolderPlus, view: 'new', target: 'categories' },
+  { to: '/admin/categories', label: t('categoryListMenu'), icon: LayoutList, view: 'list', target: 'categories' },
+  { to: '/admin/products', label: t('productListMenu'), icon: ListOrdered, view: 'list', target: 'products' },
+  { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' }
+])
+
+const inCatalog = computed(() => route.path.startsWith('/admin'))
+
+function isNavActive(item: { view: string, target: string }) {
+  if (route.path !== `/admin/${item.target}`) return false
+  const isNew = route.query.new === '1'
+  return item.view === 'new' ? isNew : !isNew
+}
+
+function handleLogout() {
+  authStore.logout()
+  navigateTo('/login')
+}
+
+function goToPos() {
+  void router.push('/')
+}
+</script>
+
+<template>
+  <div class="h-screen w-screen flex overflow-hidden bg-slate-100">
+    <!-- Mobile backdrop -->
+    <div
+      v-if="sidebarOpen"
+      class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm lg:hidden"
+      @click="sidebarOpen = false"
+    />
+
+    <!-- Sidebar -->
+    <aside
+      class="fixed inset-y-0 start-0 z-50 flex w-72 shrink-0 flex-col h-full overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-emerald-950 border-e border-white/10 shadow-2xl shadow-slate-950/40 transition-all duration-300 ease-in-out lg:static lg:z-auto lg:translate-x-0 lg:shadow-none"
+      :class="[
+        sidebarOpen ? 'visible translate-x-0' : (isRtl ? 'invisible translate-x-full' : 'invisible -translate-x-full'),
+        collapsed ? 'lg:invisible lg:w-0 lg:border-e-0 lg:opacity-0 lg:pointer-events-none' : 'lg:visible lg:w-72 lg:opacity-100'
+      ]"
+    >
+      <!-- Brand -->
+      <div class="h-14 sm:h-16 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 border-b border-white/10">
+        <NuxtLink to="/admin/products" class="flex items-center gap-2.5 min-w-0 group">
+          <div class="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/30 ring-1 ring-white/20">
+            <Store class="w-5 h-5" />
+          </div>
+          <div class="min-w-0">
+            <p class="font-extrabold text-white text-sm leading-tight truncate">{{ t('manage') }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 truncate">{{ t('appName') }}</p>
+          </div>
+        </NuxtLink>
+
+        <button
+          class="lg:hidden p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+          :title="t('closeMenu')"
+          @click="sidebarOpen = false"
+        >
+          <X class="w-4 h-4" />
+        </button>
+        <button
+          class="hidden lg:inline-flex p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+          :title="t('toggleSidebar')"
+          @click="collapsed = true"
+        >
+          <PanelLeftClose class="w-4 h-4" />
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
+        <p class="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
+          {{ t('catalog') }}
+        </p>
+
+        <button
+          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
+          @click="goToPos"
+        >
+          <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
+          <span class="flex-1 text-start">{{ t('navPos') }}</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
+            {{ t('online') }}
+          </span>
+        </button>
+
+        <!-- Products group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            :class="inCatalog ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="productsGroupOpen = !productsGroupOpen"
+          >
+            <Package class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('productsTab') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="productsGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="productsGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in catalogItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  :class="isNavActive(item)
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Footer -->
+      <div class="shrink-0 p-2.5 border-t border-white/10 space-y-2">
+        <NuxtLink
+          to="/"
+          class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/25 transition-colors"
+        >
+          <component :is="isRtl ? ArrowRight : ArrowLeft" class="w-4 h-4 shrink-0" />
+          <span>{{ t('backToPos') }}</span>
+        </NuxtLink>
+
+        <div v-if="authStore.currentCashier" class="flex items-center gap-2.5 px-2 py-1.5">
+          <div class="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-emerald-500/30 to-teal-500/30 border border-emerald-400/30 flex items-center justify-center text-emerald-200">
+            <User class="w-4 h-4" />
+          </div>
+          <div class="min-w-0 text-start">
+            <p class="text-xs font-bold text-white leading-tight truncate">
+              {{ isRtl ? authStore.currentCashier.name_ar : authStore.currentCashier.name_en }}
+            </p>
+            <p class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
+              {{ authStore.currentCashier.role }}
+            </p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Content column -->
+    <div class="flex-1 flex flex-col min-w-0 h-full">
+      <header class="shrink-0 h-14 sm:h-16 bg-white border-b border-slate-200 px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-3 shadow-sm">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button
+            class="p-2 rounded-xl text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 border border-slate-200 transition-colors shrink-0"
+            :title="t('toggleSidebar')"
+            :aria-label="t('toggleSidebar')"
+            @click="toggleSidebar"
+          >
+            <Menu v-if="isMobile" class="w-4 h-4" />
+            <component v-else :is="collapsed ? PanelLeftOpen : PanelLeftClose" class="w-4 h-4" />
+          </button>
+
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-black text-slate-900 leading-tight truncate">{{ pageTitle }}</h1>
+            <p class="hidden sm:block text-[11px] text-slate-400 truncate">{{ t('manageSubtitle') }}</p>
+          </div>
+
+          <span class="hidden md:inline-flex items-center gap-1 text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+            <ShieldCheck class="w-3 h-3" />
+            {{ t('appName') }}
+          </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            class="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition-colors"
+            @click="toggleLanguage"
+          >
+            <Languages class="w-4 h-4 text-emerald-600" />
+            <span class="hidden sm:inline">{{ t('switchLang') }}</span>
+          </button>
+
+          <button
+            class="p-2 text-rose-500 hover:text-white hover:bg-rose-500 rounded-xl border border-slate-200 hover:border-rose-500 transition-colors"
+            :title="t('logout')"
+            :aria-label="t('logout')"
+            @click="handleLogout"
+          >
+            <LogOut class="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-5">
+        <slot />
+      </main>
+    </div>
+  </div>
+</template>

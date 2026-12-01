@@ -7,7 +7,8 @@ import {
   Wifi,
   Clock,
   Maximize2,
-  Inbox
+  Inbox,
+  Package
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -93,6 +94,16 @@ function toggleFullscreen() {
 
     <!-- Actions & Cashier Profile -->
     <div class="flex items-center space-x-2 rtl:space-x-reverse">
+      <!-- Store Management (products & categories) -->
+      <NuxtLink
+        to="/admin/products"
+        class="flex items-center space-x-1.5 rtl:space-x-reverse px-3 py-1.5 text-xs font-bold text-slate-100 bg-white/10 hover:bg-white/20 rounded-xl transition-colors border border-white/15"
+        :title="isRtl ? 'إدارة المنتجات والأصناف' : 'Manage products & categories'"
+      >
+        <Package class="w-4 h-4 text-emerald-400" />
+        <span class="hidden lg:inline">{{ isRtl ? 'إدارة' : 'Manage' }}</span>
+      </NuxtLink>
+
       <!-- Language Switcher -->
       <button
         @click="toggleLanguage"

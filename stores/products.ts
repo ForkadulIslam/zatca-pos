@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { Product, Category } from '~/types/product'
+import type { Product, Category, ProductInput, CategoryInput } from '~/types/product'
 import initialProducts from '~/data/products.json'
 import initialCategories from '~/data/categories.json'
 
@@ -34,8 +34,11 @@ export const useProductStore = defineStore('products', () => {
     return result
   })
 
-  /** Pulls the catalog from the NestJS API, keeping the bundled demo data if it is unreachable. */
-  async function fetchCatalog() {
+  /**
+   * Pulls the catalog from the NestJS API. `replace` is used after admin edits so
+   * an empty catalog is reflected instead of falling back to the bundled demo data.
+   */
+  async function loadCatalog(replace = false) {
     if (isLoading.value) return
     const { get } = useApi()
     isLoading.value = true
@@ -47,19 +50,69 @@ export const useProductStore = defineStore('products', () => {
         get<Product[]>('/products')
       ])
 
-      if (remoteCategories.length > 0) {
+      if (replace || remoteCategories.length > 0) {
         categories.value = remoteCategories
       }
-      if (remoteProducts.length > 0) {
+      if (replace || remoteProducts.length > 0) {
         products.value = remoteProducts
         isLive.value = true
       }
     } catch (error) {
-      loadError.value = error instanceof Error ? error.message : 'Catalog API unavailable'
+      loadError.value = apiErrorMessage(error)
       console.warn('[catalog] API unavailable, using bundled demo data:', loadError.value)
     } finally {
       isLoading.value = false
     }
+  }
+
+  /** Catalog load that keeps the bundled demo data if the API is unreachable. */
+  function fetchCatalog() {
+    return loadCatalog(false)
+  }
+
+  /** Catalog reload after an admin mutation. */
+  function refreshCatalog() {
+    return loadCatalog(true)
+  }
+
+  async function createProduct(input: ProductInput) {
+    const { post } = useApi()
+    const created = await post<Product>('/products', input)
+    await refreshCatalog()
+    return created
+  }
+
+  async function updateProduct(id: string, input: Partial<ProductInput>) {
+    const { patch } = useApi()
+    const updated = await patch<Product>(`/products/${id}`, input)
+    await refreshCatalog()
+    return updated
+  }
+
+  async function deleteProduct(id: string) {
+    const { del } = useApi()
+    await del(`/products/${id}`)
+    await refreshCatalog()
+  }
+
+  async function createCategory(input: CategoryInput) {
+    const { post } = useApi()
+    const created = await post<Category>('/categories', input)
+    await refreshCatalog()
+    return created
+  }
+
+  async function updateCategory(id: string, input: Partial<CategoryInput>) {
+    const { patch } = useApi()
+    const updated = await patch<Category>(`/categories/${id}`, input)
+    await refreshCatalog()
+    return updated
+  }
+
+  async function deleteCategory(id: string) {
+    const { del } = useApi()
+    await del(`/categories/${id}`)
+    await refreshCatalog()
   }
 
   function findByBarcode(barcode: string): Product | undefined {
@@ -89,6 +142,13 @@ export const useProductStore = defineStore('products', () => {
     loadError,
     filteredProducts,
     fetchCatalog,
+    refreshCatalog,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    createCategory,
+    updateCategory,
+    deleteCategory,
     findByBarcode,
     setCategory,
     setSearchQuery,
