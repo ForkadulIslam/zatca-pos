@@ -1,0 +1,44 @@
+[
+  {
+    "id": "cat-all",
+    "name_en": "All Items",
+    "name_ar": "جميع الأصناف",
+    "icon": "LayoutGrid"
+  },
+  {
+    "id": "cat-dairy",
+    "name_en": "Dairy & Eggs",
+    "name_ar": "ألبان وبيض",
+    "icon": "Milk"
+  },
+  {
+    "id": "cat-beverages",
+    "name_en": "Beverages",
+    "name_ar": "مشروبات",
+    "icon": "Coffee"
+  },
+  {
+    "id": "cat-pantry",
+    "name_en": "Pantry & Groceries",
+    "name_ar": "مواد غذائية وتموين",
+    "icon": "Utensils"
+  },
+  {
+    "id": "cat-snacks",
+    "name_en": "Snacks & Sweets",
+    "name_ar": "تسالي وحلويات",
+    "icon": "Cookie"
+  },
+  {
+    "id": "cat-produce",
+    "name_en": "Fresh Produce",
+    "name_ar": "خضار وفواكه",
+    "icon": "Apple"
+  },
+  {
+    "id": "cat-household",
+    "name_en": "Household Care",
+    "name_ar": "منظفات وعناية",
+    "icon": "Sparkles"
+  }
+]
