@@ -35,6 +35,9 @@ const { post } = useApi()
 /** Set while the sale is being written to the API. */
 const isSubmitting = ref(false)
 const submitError = ref<string | null>(null)
+/** Shown briefly after a successful invoice submission. */
+const isSuccess = ref(false)
+const successMessage = ref<string>('')
 
 const selectedMethod = ref<PaymentMethod>('cash')
 const cashTendered = ref<string>('')
@@ -146,7 +149,7 @@ function toReceiptInvoice(row: ServerInvoice): Invoice {
 }
 
 async function processPayment() {
-  if (!isPaymentValid.value || isSubmitting.value) return
+  if (!isPaymentValid.value || isSubmitting.value || isSuccess.value) return
 
   const paymentDetails: PaymentDetails = {
     method: selectedMethod.value
@@ -180,6 +183,13 @@ async function processPayment() {
       payment: paymentDetails
     })
 
+    isSuccess.value = true
+    successMessage.value = isRtl.value
+      ? `تم حفظ الفاتورة ${created.invoice_number} بنجاح`
+      : `Invoice ${created.invoice_number} saved successfully`
+
+    // Briefly surface the success state before handing off to the receipt.
+    await new Promise(resolve => setTimeout(resolve, 1200))
     emit('complete', toReceiptInvoice(created))
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -196,6 +206,8 @@ watch(() => props.isOpen, (open) => {
     splitCashPart.value = ''
     submitError.value = null
     isSubmitting.value = false
+    isSuccess.value = false
+    successMessage.value = ''
     cardAuthRef.value = 'MADA-' + Math.floor(100000 + Math.random() * 900000)
   }
 })
@@ -206,7 +218,7 @@ function handleModalKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     emit('close')
   } else if (e.key === 'Enter') {
-    if (isPaymentValid.value && !isSubmitting.value) {
+    if (isPaymentValid.value && !isSubmitting.value && !isSuccess.value) {
       void processPayment()
     }
   }
@@ -242,16 +254,36 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <button 
+        <button
           @click="emit('close')"
-          class="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+          :disabled="isSuccess"
+          class="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <X class="w-5 h-5" />
         </button>
       </div>
 
+      <!-- Success State -->
+      <div
+        v-if="isSuccess"
+        class="flex-1 flex flex-col items-center justify-center p-10 text-center animate-fade-in"
+      >
+        <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4 shadow-lg shadow-emerald-600/20">
+          <Check class="w-10 h-10" />
+        </div>
+        <h3 class="text-xl font-black text-slate-900 mb-1">
+          {{ isRtl ? 'تمت عملية البيع بنجاح' : 'Sale Completed Successfully' }}
+        </h3>
+        <p class="text-sm text-slate-500 font-medium">
+          {{ successMessage }}
+        </p>
+        <p class="text-xs text-slate-400 mt-3">
+          {{ isRtl ? 'جارٍ فتح الإيصال...' : 'Opening receipt...' }}
+        </p>
+      </div>
+
       <!-- Modal Body (Two-Column Layout) -->
-      <div class="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto">
+      <div v-else class="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto">
         <!-- Left Column: Payment Methods & Input (7 cols) -->
         <div class="md:col-span-7 p-6 border-b md:border-b-0 md:border-e border-slate-200 space-y-5">
           <!-- Payment Method Selector Tabs -->
