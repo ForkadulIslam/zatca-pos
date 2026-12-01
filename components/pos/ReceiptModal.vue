@@ -8,6 +8,7 @@ import {
 import QRCode from 'qrcode'
 import type { Invoice } from '~/types/order'
 import { useLanguage } from '~/composables/useLanguage'
+import { formatVatRates } from '~/utils/money'
 
 const props = defineProps<{
   invoice: Invoice | null
@@ -21,6 +22,12 @@ const emit = defineEmits<{
 
 const { t, isRtl } = useLanguage()
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null)
+
+/** Rates actually charged on this invoice, e.g. "15%" or "0% / 15%". */
+const vatLabel = computed(() => {
+  const rates = [...new Set((props.invoice?.items ?? []).map(item => item.product.vat_rate ?? 0))]
+  return formatVatRates(rates.sort((a, b) => a - b))
+})
 
 watch([() => props.isOpen, () => props.invoice], async ([open, inv]) => {
   if (open && inv) {
@@ -158,7 +165,9 @@ onUnmounted(() => {
               <span class="tabular-nums">{{ invoice.subtotal.toFixed(2) }} {{ t('sar') }}</span>
             </div>
             <div class="flex justify-between text-slate-600">
-              <span class="font-sans">{{ t('vatRate') }}:</span>
+              <span class="font-sans">
+                {{ t('vatRate') }}<template v-if="vatLabel"> ({{ vatLabel }})</template>:
+              </span>
               <span class="tabular-nums">{{ invoice.tax_amount.toFixed(2) }} {{ t('sar') }}</span>
             </div>
             <div v-if="invoice.discount_amount > 0" class="flex justify-between text-rose-600 font-bold">

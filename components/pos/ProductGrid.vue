@@ -11,7 +11,8 @@ import {
   Cookie,
   Apple,
   Sparkles,
-  Barcode
+  Barcode,
+  AlertTriangle
 } from 'lucide-vue-next'
 import { useProductStore } from '~/stores/products'
 import { useCartStore } from '~/stores/cart'
@@ -118,8 +119,34 @@ function handleProductClick(product: Product) {
 
     <!-- Product Grid Items -->
     <div class="flex-1 overflow-y-auto p-3 sm:p-4">
+      <!-- Catalog is loaded from the API (and therefore the database) -->
       <div
-        v-if="productStore.filteredProducts.length > 0"
+        v-if="productStore.isLoading && !productStore.isLoaded"
+        class="flex flex-col items-center justify-center h-full py-16 text-slate-500"
+      >
+        <div class="w-10 h-10 rounded-full border-4 border-emerald-200 border-t-emerald-600 animate-spin mb-3"></div>
+        <p class="text-sm font-bold">{{ t('loadingCatalog') }}</p>
+      </div>
+
+      <div
+        v-else-if="productStore.loadError && productStore.products.length === 0"
+        class="flex flex-col items-center justify-center h-full py-16 text-center px-4"
+      >
+        <div class="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-center mb-3">
+          <AlertTriangle class="w-8 h-8 stroke-1 text-rose-500" />
+        </div>
+        <p class="text-sm font-bold text-slate-700">{{ t('catalogLoadError') }}</p>
+        <p class="text-xs text-slate-500 mt-1 max-w-xs break-words">{{ productStore.loadError }}</p>
+        <button
+          @click="productStore.refreshCatalog()"
+          class="mt-4 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+        >
+          {{ t('retry') }}
+        </button>
+      </div>
+
+      <div
+        v-else-if="productStore.filteredProducts.length > 0"
         class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-20 md:pb-4"
       >
         <button

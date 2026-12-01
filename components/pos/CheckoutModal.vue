@@ -375,7 +375,9 @@ onUnmounted(() => {
                 <span class="font-mono font-semibold">{{ cartStore.summary.subtotal.toFixed(2) }} {{ t('sar') }}</span>
               </div>
               <div class="flex justify-between items-center">
-                <span>{{ t('vatRate') }}</span>
+                <span>
+                  {{ t('vatRate') }}<span v-if="cartStore.vatLabel"> ({{ cartStore.vatLabel }})</span>
+                </span>
                 <span class="font-mono font-semibold">{{ cartStore.summary.taxAmount.toFixed(2) }} {{ t('sar') }}</span>
               </div>
               <div v-if="cartStore.summary.discountTotal > 0" class="flex justify-between items-center text-rose-600 font-semibold">

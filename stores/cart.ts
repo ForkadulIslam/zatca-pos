@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import type { Product } from '~/types/product'
 import type { CartItem, CartSummary } from '~/types/cart'
+import { calculateCartTotals, formatVatRates, fromCents, toCents } from '~/utils/money'
 
 export const useCartStore = defineStore('cart', () => {
   const items = ref<CartItem[]>([])
@@ -9,32 +10,35 @@ export const useCartStore = defineStore('cart', () => {
 
   // Summary calculations
   const summary = computed<CartSummary>(() => {
-    let itemCount = 0
-    let totalGross = 0 // Sum of (item price * qty - item discount)
-
-    for (const item of items.value) {
-      itemCount += item.quantity
-      const lineTotal = (item.unit_price * item.quantity) - item.discount_amount
-      totalGross += Math.max(0, lineTotal)
-    }
-
-    // Apply cart-level discount
-    const totalPayable = Math.max(0, totalGross - cartDiscount.value)
-
-    // Calculate 15% VAT breakdown from inclusive total:
-    // Subtotal = Payable / 1.15
-    // Tax = Payable - Subtotal
-    const subtotal = totalPayable / 1.15
-    const taxAmount = totalPayable - subtotal
+    const totals = calculateCartTotals(
+      items.value.map(item => ({
+        unit_price: item.unit_price,
+        quantity: item.quantity,
+        discount_amount: item.discount_amount,
+        vat_rate: item.product.vat_rate ?? 0
+      })),
+      cartDiscount.value
+    )
 
     return {
-      itemCount,
-      subtotal: Math.round(subtotal * 100) / 100,
-      taxAmount: Math.round(taxAmount * 100) / 100,
-      discountTotal: Math.round((items.value.reduce((acc, it) => acc + it.discount_amount, 0) + cartDiscount.value) * 100) / 100,
-      grandTotal: Math.round(totalPayable * 100) / 100
+      itemCount: totals.itemCount,
+      grossTotal: fromCents(totals.grossCents),
+      subtotal: fromCents(totals.subtotalCents),
+      taxAmount: fromCents(totals.taxCents),
+      discountTotal: fromCents(totals.discountCents),
+      grandTotal: fromCents(totals.grandCents),
+      vatRates: totals.vatRates
     }
   })
+
+  /** "15%" (or "0% / 15%" for mixed baskets) for the totals labels. */
+  const vatLabel = computed(() => formatVatRates(summary.value.vatRates))
+
+  /** Keeps a line discount within the value of that line. */
+  function clampItemDiscount(item: CartItem) {
+    const lineCents = Math.max(0, Math.round(item.unit_price * item.quantity * 100))
+    item.discount_amount = fromCents(Math.min(Math.max(0, toCents(item.discount_amount)), lineCents))
+  }
 
   function addItem(product: Product, quantity = 1) {
     const existingIndex = items.value.findIndex(item => item.product.id === product.id)
@@ -58,6 +62,7 @@ export const useCartStore = defineStore('cart', () => {
         removeItem(productId)
       } else {
         items.value[index].quantity = quantity
+        clampItemDiscount(items.value[index])
       }
     }
   }
@@ -74,6 +79,7 @@ export const useCartStore = defineStore('cart', () => {
     if (item) {
       if (item.quantity > 1) {
         item.quantity--
+        clampItemDiscount(item)
       } else {
         removeItem(productId)
       }
@@ -87,12 +93,15 @@ export const useCartStore = defineStore('cart', () => {
   function setItemDiscount(productId: string, discountSar: number) {
     const item = items.value.find(i => i.product.id === productId)
     if (item) {
-      item.discount_amount = Math.max(0, discountSar)
+      item.discount_amount = Number.isFinite(discountSar) ? discountSar : 0
+      clampItemDiscount(item)
     }
   }
 
   function setOrderDiscount(discountSar: number) {
-    cartDiscount.value = Math.max(0, discountSar)
+    // An order discount can never exceed what is actually in the cart.
+    const requested = Number.isFinite(discountSar) ? Math.max(0, discountSar) : 0
+    cartDiscount.value = Math.min(requested, summary.value.grossTotal)
   }
 
   function clearCart() {
@@ -129,6 +138,7 @@ export const useCartStore = defineStore('cart', () => {
     cartDiscount,
     heldCarts,
     summary,
+    vatLabel,
     addItem,
     updateQuantity,
     increment,

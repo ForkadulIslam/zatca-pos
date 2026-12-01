@@ -11,8 +11,10 @@ export interface CartItem {
 
 export interface CartSummary {
   itemCount: number
+  grossTotal: number // VAT inclusive total after item discounts, before the order discount
   subtotal: number // Total before VAT
-  taxAmount: number // Total 15% VAT
+  taxAmount: number // VAT portion, calculated per product VAT rate
   discountTotal: number // Total discounts
-  grandTotal: number // Subtotal + Tax - Discount (final payable)
+  grandTotal: number // Subtotal + Tax (final payable)
+  vatRates: number[] // Distinct VAT rates in the cart, e.g. [0, 0.15]
 }

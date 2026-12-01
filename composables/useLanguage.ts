@@ -55,7 +55,8 @@ const translations = {
 
     // Totals
     subtotalExclTax: 'المجموع قبل الضريبة',
-    vatRate: 'ضريبة القيمة المضافة (15%)',
+    vatRate: 'ضريبة القيمة المضافة',
+    vatIncluded: 'شامل ضريبة القيمة المضافة',
     discountTotal: 'إجمالي الخصم',
     netPayable: 'المبلغ الإجمالي المستحق',
     checkoutBtn: 'الدفع والتحصيل (F9)',
@@ -95,6 +96,9 @@ const translations = {
     categoriesTab: 'الأصناف',
     backToPos: 'العودة لنقطة البيع',
     catalog: 'الكتالوج',
+    loadingCatalog: 'جارٍ تحميل المنتجات من قاعدة البيانات...',
+    catalogLoadError: 'تعذر تحميل المنتجات والأصناف',
+    retry: 'إعادة المحاولة',
     navPos: 'نقطة البيع',
     closeMenu: 'إغلاق القائمة',
     toggleSidebar: 'إظهار أو إخفاء القائمة',
@@ -186,7 +190,8 @@ const translations = {
 
     // Totals
     subtotalExclTax: 'Subtotal (Excl. VAT)',
-    vatRate: 'VAT (15%)',
+    vatRate: 'VAT',
+    vatIncluded: 'VAT included',
     discountTotal: 'Discount',
     netPayable: 'Grand Total',
     checkoutBtn: 'Checkout & Pay (F9)',
@@ -226,6 +231,9 @@ const translations = {
     categoriesTab: 'Categories',
     backToPos: 'Back to POS',
     catalog: 'Catalog',
+    loadingCatalog: 'Loading products from the database...',
+    catalogLoadError: 'Could not load products and categories',
+    retry: 'Retry',
     navPos: 'Point of Sale',
     closeMenu: 'Close menu',
     toggleSidebar: 'Toggle sidebar',

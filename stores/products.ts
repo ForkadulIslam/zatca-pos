@@ -1,15 +1,15 @@
 import { defineStore } from 'pinia'
 import type { Product, Category, ProductInput, CategoryInput } from '~/types/product'
-import initialProducts from '~/data/products.json'
-import initialCategories from '~/data/categories.json'
 
 export const useProductStore = defineStore('products', () => {
-  const products = ref<Product[]>(initialProducts as Product[])
-  const categories = ref<Category[]>(initialCategories as Category[])
+  // Catalog lives in the database; nothing is bundled on the client, so the POS
+  // can never sell a demo row that does not exist in the API.
+  const products = ref<Product[]>([])
+  const categories = ref<Category[]>([])
   const selectedCategory = ref<string>('cat-all')
   const searchQuery = ref<string>('')
   const isLoading = ref(false)
-  const isLive = ref(false)
+  const isLoaded = ref(false)
   const loadError = ref<string | null>(null)
 
   const filteredProducts = computed(() => {
@@ -35,10 +35,10 @@ export const useProductStore = defineStore('products', () => {
   })
 
   /**
-   * Pulls the catalog from the NestJS API. `replace` is used after admin edits so
-   * an empty catalog is reflected instead of falling back to the bundled demo data.
+   * Pulls the catalog from the NestJS API. The store never keeps bundled demo
+   * rows, so a failed request shows an error instead of stale local data.
    */
-  async function loadCatalog(replace = false) {
+  async function fetchCatalog() {
     if (isLoading.value) return
     const { get } = useApi()
     isLoading.value = true
@@ -50,29 +50,20 @@ export const useProductStore = defineStore('products', () => {
         get<Product[]>('/products')
       ])
 
-      if (replace || remoteCategories.length > 0) {
-        categories.value = remoteCategories
-      }
-      if (replace || remoteProducts.length > 0) {
-        products.value = remoteProducts
-        isLive.value = true
-      }
+      categories.value = remoteCategories
+      products.value = remoteProducts
+      isLoaded.value = true
     } catch (error) {
       loadError.value = apiErrorMessage(error)
-      console.warn('[catalog] API unavailable, using bundled demo data:', loadError.value)
+      console.warn('[catalog] API unavailable:', loadError.value)
     } finally {
       isLoading.value = false
     }
   }
 
-  /** Catalog load that keeps the bundled demo data if the API is unreachable. */
-  function fetchCatalog() {
-    return loadCatalog(false)
-  }
-
-  /** Catalog reload after an admin mutation. */
+  /** Catalog reload after a mutation or an explicit refresh. */
   function refreshCatalog() {
-    return loadCatalog(true)
+    return fetchCatalog()
   }
 
   async function createProduct(input: ProductInput) {
@@ -138,7 +129,7 @@ export const useProductStore = defineStore('products', () => {
     selectedCategory,
     searchQuery,
     isLoading,
-    isLive,
+    isLoaded,
     loadError,
     filteredProducts,
     fetchCatalog,

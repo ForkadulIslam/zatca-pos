@@ -27,11 +27,11 @@ function applyDiscount() {
 
   let finalSar = val
   if (discountType.value === 'percent') {
-    // Percent of total gross
-    const gross = cartStore.summary.grandTotal + cartStore.cartDiscount
-    finalSar = Math.round((gross * (val / 100)) * 100) / 100
+    // Percent of the cart total before the order discount (item discounts already applied).
+    finalSar = Math.round(cartStore.summary.grossTotal * (val / 100) * 100) / 100
   }
 
+  // The store clamps the discount to the cart value.
   cartStore.setOrderDiscount(finalSar)
   emit('close')
 }

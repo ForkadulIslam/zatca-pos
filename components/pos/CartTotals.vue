@@ -39,7 +39,9 @@ onUnmounted(() => {
       </div>
 
       <div class="flex justify-between items-center text-slate-500">
-        <span>{{ t('vatRate') }}</span>
+        <span>
+          {{ t('vatRate') }}<span v-if="cartStore.vatLabel"> ({{ cartStore.vatLabel }})</span>
+        </span>
         <span class="font-mono font-semibold tabular-nums">{{ cartStore.summary.taxAmount.toFixed(2) }} {{ t('sar') }}</span>
       </div>
 
@@ -59,7 +61,7 @@ onUnmounted(() => {
           {{ t('netPayable') }}
         </div>
         <div class="text-[10px] text-emerald-700/80 font-medium">
-          {{ isRtl ? 'شامل ضريبة القيمة المضافة' : 'Including 15% VAT' }}
+          {{ t('vatIncluded') }}
         </div>
       </div>
       <div class="text-2xl sm:text-3xl font-black text-emerald-700 font-mono tracking-tight tabular-nums">
