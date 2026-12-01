@@ -2,6 +2,7 @@
 import { ShoppingCart } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useCartStore } from '~/stores/cart'
+import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import type { Invoice } from '~/types/order'
 import HeaderNav from '~/components/HeaderNav.vue'
@@ -13,6 +14,7 @@ import DiscountModal from '~/components/pos/DiscountModal.vue'
 
 const authStore = useAuthStore()
 const cartStore = useCartStore()
+const productStore = useProductStore()
 const { t, isRtl } = useLanguage()
 
 // Protect POS screen - redirect to login if not logged in
@@ -21,6 +23,7 @@ onMounted(() => {
     navigateTo('/login')
   }
   window.addEventListener('keydown', handleGlobalShortcuts)
+  void productStore.fetchCatalog()
 })
 
 onUnmounted(() => {

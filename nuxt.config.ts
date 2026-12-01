@@ -4,6 +4,9 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   ssr: false, // POS terminals operate best as high-performance client SPAs
 
+  // The NestJS API owns port 3000, so the frontend dev server uses 3001.
+  devServer: { port: 3001 },
+
   modules: [
     '@nuxtjs/tailwindcss',
     '@pinia/nuxt'
@@ -26,6 +29,13 @@ export default defineNuxtConfig({
   },
 
   css: ['~/assets/css/main.css'],
+
+  runtimeConfig: {
+    public: {
+      // NestJS API in backend/. Override with NUXT_PUBLIC_API_BASE.
+      apiBase: 'http://localhost:3000/api'
+    }
+  },
 
   typescript: {
     strict: true

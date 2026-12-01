@@ -8,6 +8,9 @@ export const useProductStore = defineStore('products', () => {
   const categories = ref<Category[]>(initialCategories as Category[])
   const selectedCategory = ref<string>('cat-all')
   const searchQuery = ref<string>('')
+  const isLoading = ref(false)
+  const isLive = ref(false)
+  const loadError = ref<string | null>(null)
 
   const filteredProducts = computed(() => {
     let result = products.value
@@ -20,7 +23,7 @@ export const useProductStore = defineStore('products', () => {
     // Filter by Search Query (name_en, name_ar, barcode, sku)
     const q = searchQuery.value.trim().toLowerCase()
     if (q) {
-      result = result.filter(p => 
+      result = result.filter(p =>
         p.name_en.toLowerCase().includes(q) ||
         p.name_ar.toLowerCase().includes(q) ||
         p.barcode.includes(q) ||
@@ -30,6 +33,34 @@ export const useProductStore = defineStore('products', () => {
 
     return result
   })
+
+  /** Pulls the catalog from the NestJS API, keeping the bundled demo data if it is unreachable. */
+  async function fetchCatalog() {
+    if (isLoading.value) return
+    const { get } = useApi()
+    isLoading.value = true
+    loadError.value = null
+
+    try {
+      const [remoteCategories, remoteProducts] = await Promise.all([
+        get<Category[]>('/categories'),
+        get<Product[]>('/products')
+      ])
+
+      if (remoteCategories.length > 0) {
+        categories.value = remoteCategories
+      }
+      if (remoteProducts.length > 0) {
+        products.value = remoteProducts
+        isLive.value = true
+      }
+    } catch (error) {
+      loadError.value = error instanceof Error ? error.message : 'Catalog API unavailable'
+      console.warn('[catalog] API unavailable, using bundled demo data:', loadError.value)
+    } finally {
+      isLoading.value = false
+    }
+  }
 
   function findByBarcode(barcode: string): Product | undefined {
     const cleanBarcode = barcode.trim()
@@ -53,7 +84,11 @@ export const useProductStore = defineStore('products', () => {
     categories,
     selectedCategory,
     searchQuery,
+    isLoading,
+    isLive,
+    loadError,
     filteredProducts,
+    fetchCatalog,
     findByBarcode,
     setCategory,
     setSearchQuery,

@@ -65,11 +65,55 @@ A modern, fast, and responsive Point of Sale (POS) frontend application built wi
 
 ### Development Server
 
-Start the development server on `http://localhost:3000`:
+Start the development server on `http://localhost:3001` (the NestJS API uses 3000):
 
 ```bash
 npm run dev
 ```
+
+### Backend API (NestJS)
+
+The API lives in [`backend/`](backend) and follows Nest's module/controller/service layout.
+It serves the catalog, cashier login and invoice creation (VAT breakdown + ZATCA Phase 1 QR).
+
+```bash
+cd backend
+npm install
+cp .env.example .env      # PORT=3000, CORS_ORIGIN=http://localhost:3001, DB_*
+npm run start:dev         # http://localhost:3000/api
+```
+
+The catalog is stored in MySQL (database `zatca_pos`, user `root` with no password by
+default). Create it once, then start the API: tables are created on first boot and the
+demo catalog in `backend/data/` is seeded only while the tables are empty.
+
+```sql
+CREATE DATABASE zatca_pos CHARACTER SET utf8mb4;
+```
+
+Connection settings live in `backend/.env` (`DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD`, `DB_NAME`); `DB_SYNC=false` hands schema changes over to migrations.
+
+Main endpoints:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Service health |
+| `GET` | `/api/categories` | Product categories |
+| `GET` | `/api/products` | Products, filterable by `?category_id=` and `?q=` |
+| `GET` | `/api/products/barcode/:code` | Lookup by barcode or SKU |
+| `POST` | `/api/products` | Create a product |
+| `PATCH` | `/api/products/:id` | Update a product (prices, stock, category, ...) |
+| `DELETE` | `/api/products/:id` | Delete a product |
+| `POST` | `/api/categories` | Create a category |
+| `PATCH` | `/api/categories/:id` | Update a category |
+| `DELETE` | `/api/categories/:id` | Delete a category that has no products |
+| `POST` | `/api/auth/login` | Login with `{ pin }` or `{ email, password }` |
+| `GET` | `/api/invoices` | Sales history |
+| `POST` | `/api/invoices` | Complete a sale |
+
+Copy the root `.env.example` to `.env` if the API is not on `http://localhost:3000/api`; the frontend reads
+`NUXT_PUBLIC_API_BASE`. With the API down, the POS falls back to the bundled demo catalog in `data/`.
 
 ### Production Build
 
