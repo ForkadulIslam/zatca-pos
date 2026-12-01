@@ -1,6 +1,10 @@
+import type { Product } from './product'
 import type { CartItem } from './cart'
 
 export type PaymentMethod = 'cash' | 'card' | 'split'
+
+/** Where a sale originated: the POS screen or the ERP module. */
+export type InvoiceType = 'POS' | 'ERP'
 
 export interface PaymentDetails {
   method: PaymentMethod
@@ -11,15 +15,19 @@ export interface PaymentDetails {
   card_ref?: string
 }
 
+/** Receipt-shaped invoice used by the POS UI. */
 export interface Invoice {
   id: string
   invoice_number: string
+  invoice_type: InvoiceType
   created_at: string
   cashier_name: string
   cashier_id: string
   branch_name_en: string
   branch_name_ar: string
   vat_number: string // 15-digit KSA VAT number (e.g. 300000000000003)
+  /** NULL for the anonymous walk-in customer. */
+  customer_id?: string | null
   customer_name?: string
   items: CartItem[]
   subtotal: number // Excl. VAT
@@ -28,4 +36,38 @@ export interface Invoice {
   grand_total: number
   payment: PaymentDetails
   qr_code_data?: string
+}
+
+export interface ServerInvoiceLine {
+  id: string
+  product: Product
+  quantity: number
+  unit_price: number
+  discount_amount: number
+  net_amount: number
+  tax_amount: number
+  line_total: number
+}
+
+/** Invoice exactly as the backend returns it from POST /api/invoices. */
+export interface ServerInvoice {
+  id: string
+  invoice_number: string
+  invoice_type: InvoiceType
+  created_at: string
+  customer_id: string | null
+  customer_name: string
+  cashier_id: string
+  cashier_name_en: string
+  cashier_name_ar: string
+  branch_name_en: string
+  branch_name_ar: string
+  vat_number: string
+  items: ServerInvoiceLine[]
+  subtotal: number
+  tax_amount: number
+  discount_amount: number
+  grand_total: number
+  payment: PaymentDetails
+  qr_code_data: string
 }

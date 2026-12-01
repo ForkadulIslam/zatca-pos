@@ -15,7 +15,11 @@ export const paymentSchema = z.object({
 });
 
 export const createInvoiceSchema = z.object({
+  /** POS screen sends POS (default); the ERP module will send ERP. */
+  invoice_type: z.enum(['POS', 'ERP']).default('POS'),
   cashier_id: z.string().min(1),
+  /** Omit or null for the walk-in customer. */
+  customer_id: z.string().trim().max(64).nullish(),
   customer_name: z.string().trim().max(120).optional(),
   items: z.array(invoiceItemSchema).min(1).max(200),
   order_discount_amount: z.number().min(0).default(0),

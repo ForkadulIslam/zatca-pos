@@ -46,6 +46,7 @@ function clearDiscount() {
 <template>
   <div 
     v-if="isOpen"
+    data-scanner-ignore
     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
   >
     <div class="w-full max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">

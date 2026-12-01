@@ -1,0 +1,96 @@
+import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import type { InvoiceType, PaymentMethod } from './invoice.types.js';
+
+/** MySQL returns DECIMAL columns as strings; the API speaks numbers. */
+const toNumber = {
+  to: (value: number): number => value,
+  from: (value: string | number): number => Number(value),
+};
+
+/**
+ * Sales header. One row per completed sale, independent of where it was made:
+ * the POS screen writes `POS`, the ERP module will write `ERP`.
+ *
+ * Customer and cashier data are snapshotted so old invoices stay readable even
+ * when a customer is edited later. `customer_id` stays NULL for the anonymous
+ * walk-in customer, whose name is then stored in `customer_name`.
+ */
+@Entity('invoices')
+export class InvoiceEntity {
+  @PrimaryColumn({ type: 'varchar', length: 64 })
+  id: string;
+
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 32 })
+  invoice_number: string;
+
+  @Index()
+  @Column({ type: 'enum', enum: ['POS', 'ERP'], default: 'POS' })
+  invoice_type: InvoiceType;
+
+  @Index()
+  @Column({ type: 'datetime', precision: 3 })
+  created_at: Date;
+
+  /** NULL = walk-in customer. */
+  @Index()
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  customer_id: string | null;
+
+  /** Defaults to "Walk-in Customer" in the API when customer_id is NULL. */
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  customer_name: string | null;
+
+  @Column({ type: 'varchar', length: 64 })
+  cashier_id: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  cashier_name_en: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  cashier_name_ar: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  branch_name_en: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  branch_name_ar: string;
+
+  @Column({ type: 'varchar', length: 15 })
+  vat_number: string;
+
+  /** Totals excluding VAT. */
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
+  subtotal: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
+  tax_amount: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
+  discount_amount: number;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
+  grand_total: number;
+
+  @Column({ type: 'enum', enum: ['cash', 'card', 'split'] })
+  payment_method: PaymentMethod;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber, nullable: true })
+  cash_tendered: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber, nullable: true })
+  cash_change: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber, nullable: true })
+  cash_amount: number | null;
+
+  @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber, nullable: true })
+  card_amount: number | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  card_ref: string | null;
+
+  /** Base64 ZATCA Phase 1 TLV payload for the receipt QR code. */
+  @Column({ type: 'text' })
+  qr_code_data: string;
+}

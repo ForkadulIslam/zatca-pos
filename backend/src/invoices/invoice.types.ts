@@ -2,6 +2,9 @@ import type { Product } from '../catalog/catalog.types.js';
 
 export type PaymentMethod = 'cash' | 'card' | 'split';
 
+/** Where the sale was rung up: the POS screen or the ERP module. */
+export type InvoiceType = 'POS' | 'ERP';
+
 export interface PaymentDetails {
   method: PaymentMethod;
   cash_tendered?: number;
@@ -28,14 +31,17 @@ export interface InvoiceLine {
 export interface Invoice {
   id: string;
   invoice_number: string;
+  invoice_type: InvoiceType;
   created_at: string;
+  /** NULL for the walk-in customer. */
+  customer_id: string | null;
+  customer_name: string;
   cashier_id: string;
   cashier_name_en: string;
   cashier_name_ar: string;
   branch_name_en: string;
   branch_name_ar: string;
   vat_number: string;
-  customer_name?: string;
   items: InvoiceLine[];
   /** Totals excluding VAT. */
   subtotal: number;

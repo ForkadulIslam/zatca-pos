@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Repository } from 'typeorm';
+import { Repository, type EntityManager } from 'typeorm';
 import { Category } from './category.entity.js';
 import type { Category as CategoryRecord, Product as ProductRecord } from './catalog.types.js';
 import type { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto.js';
@@ -99,8 +99,10 @@ export class CatalogService implements OnApplicationBootstrap {
     return query.orderBy('product.name_en', 'ASC').getMany();
   }
 
-  async findByIdOrFail(id: string): Promise<Product> {
-    const product = await this.products.findOneBy({ id });
+  /** `manager` lets a caller read inside its own transaction (invoice checkout). */
+  async findByIdOrFail(id: string, manager?: EntityManager): Promise<Product> {
+    const repository = manager ? manager.getRepository(Product) : this.products;
+    const product = await repository.findOneBy({ id });
     if (!product) {
       throw new NotFoundException(`Product ${id} was not found`);
     }
@@ -204,8 +206,12 @@ export class CatalogService implements OnApplicationBootstrap {
   }
 
   /** Fails fast when a sale asks for more units than are on hand. */
-  async assertStockAvailable(productId: string, quantity: number): Promise<void> {
-    const product = await this.findByIdOrFail(productId);
+  async assertStockAvailable(
+    productId: string,
+    quantity: number,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const product = await this.findByIdOrFail(productId, manager);
     if (product.stock_quantity < quantity) {
       throw new BadRequestException(
         `Insufficient stock for ${product.name_en}: ${product.stock_quantity} available, ${quantity} requested`,
@@ -217,8 +223,13 @@ export class CatalogService implements OnApplicationBootstrap {
    * Deducts sold quantities after a sale has been validated. The stock check is
    * part of the UPDATE so two concurrent sales cannot oversell the last unit.
    */
-  async decreaseStock(productId: string, quantity: number): Promise<void> {
-    const result = await this.products
+  async decreaseStock(
+    productId: string,
+    quantity: number,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = manager ? manager.getRepository(Product) : this.products;
+    const result = await repository
       .createQueryBuilder()
       .update(Product)
       .set({ stock_quantity: () => 'stock_quantity - :quantity' })
@@ -226,7 +237,7 @@ export class CatalogService implements OnApplicationBootstrap {
       .execute();
 
     if (!result.affected) {
-      await this.assertStockAvailable(productId, quantity);
+      await this.assertStockAvailable(productId, quantity, manager);
       throw new BadRequestException(`Stock for product ${productId} changed during checkout`);
     }
   }

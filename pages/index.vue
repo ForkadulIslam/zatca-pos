@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ShoppingCart } from 'lucide-vue-next'
+import { ShoppingCart, CheckCircle2, AlertCircle } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useCartStore } from '~/stores/cart'
 import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
+import { useBarcodeScanner } from '~/composables/useBarcodeScanner'
 import type { Invoice } from '~/types/order'
 import HeaderNav from '~/components/HeaderNav.vue'
 import ProductGrid from '~/components/pos/ProductGrid.vue'
@@ -17,17 +18,22 @@ const cartStore = useCartStore()
 const productStore = useProductStore()
 const { t, isRtl } = useLanguage()
 
+// Hardware scanner (keyboard wedge): scans are caught even without focus.
+const { feedback: scanFeedback, startListening, stopListening } = useBarcodeScanner()
+
 // Protect POS screen - redirect to login if not logged in
 onMounted(() => {
   if (!authStore.isAuthenticated) {
     navigateTo('/login')
   }
   window.addEventListener('keydown', handleGlobalShortcuts)
+  startListening()
   void productStore.fetchCatalog()
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalShortcuts)
+  stopListening()
 })
 
 function handleGlobalShortcuts(e: KeyboardEvent) {
@@ -57,6 +63,8 @@ function handleSaleCompleted(invoice: Invoice) {
   completedInvoice.value = invoice
   isCheckoutOpen.value = false
   isReceiptOpen.value = true
+  // Stock changed on the server; keep the grid and next scan in step.
+  void productStore.refreshCatalog()
 }
 
 function handleNewSale() {
@@ -122,6 +130,26 @@ function handleNewSale() {
         </button>
       </div>
     </main>
+
+    <!-- Scanner feedback (visible on any screen size, also when the cart is collapsed) -->
+    <transition
+      enter-active-class="transition duration-150 ease-out"
+      enter-from-class="transform -translate-y-2 opacity-0"
+      enter-to-class="transform translate-y-0 opacity-100"
+      leave-active-class="transition duration-150 ease-in"
+      leave-from-class="transform translate-y-0 opacity-100"
+      leave-to-class="transform -translate-y-2 opacity-0"
+    >
+      <div
+        v-if="scanFeedback"
+        class="fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-xl"
+        :class="scanFeedback.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'"
+      >
+        <CheckCircle2 v-if="scanFeedback.type === 'success'" class="w-4 h-4 shrink-0" />
+        <AlertCircle v-else class="w-4 h-4 shrink-0" />
+        <span class="truncate">{{ scanFeedback.text }}</span>
+      </div>
+    </transition>
 
     <!-- Modals -->
     <CheckoutModal

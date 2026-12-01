@@ -1,44 +1,27 @@
 <script setup lang="ts">
-import { ScanBarcode, Search, AlertCircle, CheckCircle2 } from 'lucide-vue-next'
-import { useProductStore } from '~/stores/products'
-import { useCartStore } from '~/stores/cart'
+import { ScanBarcode } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
+import { useBarcodeScanner } from '~/composables/useBarcodeScanner'
 
-const productStore = useProductStore()
-const cartStore = useCartStore()
-const { t, isRtl } = useLanguage()
+const { t } = useLanguage()
+const { submitBarcode } = useBarcodeScanner()
 
 const inputRef = ref<HTMLInputElement | null>(null)
 const barcodeInput = ref('')
-const feedbackMessage = ref<{ type: 'success' | 'error'; text: string } | null>(null)
+const isSubmitting = ref(false)
 
-let feedbackTimeout: ReturnType<typeof setTimeout> | null = null
-
-function triggerFeedback(type: 'success' | 'error', text: string) {
-  if (feedbackTimeout) clearTimeout(feedbackTimeout)
-  feedbackMessage.value = { type, text }
-  feedbackTimeout = setTimeout(() => {
-    feedbackMessage.value = null
-  }, 2200)
-}
-
-function handleBarcodeSubmit() {
+async function handleBarcodeSubmit() {
   const code = barcodeInput.value.trim()
-  if (!code) return
+  if (!code || isSubmitting.value) return
 
-  const product = productStore.findByBarcode(code)
-  if (product) {
-    if (product.stock_quantity <= 0) {
-      triggerFeedback('error', isRtl.value ? `المنتج (${product.name_ar}) نفد من المخزون` : `(${product.name_en}) is out of stock`)
-    } else {
-      cartStore.addItem(product)
-      const name = isRtl.value ? product.name_ar : product.name_en
-      triggerFeedback('success', isRtl.value ? `تمت إضافة: ${name}` : `Added: ${name}`)
-    }
+  isSubmitting.value = true
+  try {
+    await submitBarcode(code)
+  } finally {
     barcodeInput.value = ''
-  } else {
-    // If not exact barcode, check if there's an exact search match or filter product list
-    triggerFeedback('error', isRtl.value ? `لم يتم العثور على باركود: ${code}` : `Barcode not found: ${code}`)
+    isSubmitting.value = false
+    // Keep the wedge target ready for the next trigger pull.
+    inputRef.value?.focus()
   }
 }
 
@@ -70,6 +53,9 @@ onUnmounted(() => {
         ref="inputRef"
         v-model="barcodeInput"
         type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        spellcheck="false"
         :placeholder="t('scanBarcodePlaceholder')"
         class="w-full h-11 ps-11 pe-24 bg-white border-2 border-slate-200 focus:border-brand-500 rounded-xl text-sm font-medium shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-brand-500/10 placeholder:text-slate-400 font-mono"
         @keydown.enter.prevent="handleBarcodeSubmit"
@@ -84,25 +70,5 @@ onUnmounted(() => {
         </button>
       </div>
     </div>
-
-    <!-- Scan feedback toast banner -->
-    <transition
-      enter-active-class="transition duration-150 ease-out"
-      enter-from-class="transform -translate-y-2 opacity-0"
-      enter-to-class="transform translate-y-0 opacity-100"
-      leave-active-class="transition duration-150 ease-in"
-      leave-from-class="transform translate-y-0 opacity-100"
-      leave-to-class="transform -translate-y-2 opacity-0"
-    >
-      <div
-        v-if="feedbackMessage"
-        class="absolute top-12 start-0 end-0 z-30 flex items-center space-x-2 rtl:space-x-reverse px-3 py-2 rounded-lg text-xs font-semibold shadow-lg"
-        :class="feedbackMessage.type === 'success' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'"
-      >
-        <CheckCircle2 v-if="feedbackMessage.type === 'success'" class="w-4 h-4 shrink-0" />
-        <AlertCircle v-else class="w-4 h-4 shrink-0" />
-        <span class="truncate">{{ feedbackMessage.text }}</span>
-      </div>
-    </transition>
   </div>
 </template>

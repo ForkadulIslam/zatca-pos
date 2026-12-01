@@ -111,6 +111,30 @@ export const useProductStore = defineStore('products', () => {
     return products.value.find(p => p.barcode === cleanBarcode || p.sku.toLowerCase() === cleanBarcode.toLowerCase())
   }
 
+  /**
+   * Looks a barcode up on the API when it is not in the cached catalog (a scan
+   * should still work after the catalog changed on another terminal). Returns
+   * null for an unknown barcode and rethrows real API failures.
+   */
+  async function fetchByBarcode(barcode: string): Promise<Product | null> {
+    const { get } = useApi()
+    const cleanBarcode = barcode.trim()
+    try {
+      const product = await get<Product>(`/products/barcode/${encodeURIComponent(cleanBarcode)}`)
+      const index = products.value.findIndex(p => p.id === product.id)
+      if (index > -1) {
+        products.value[index] = product
+      } else {
+        products.value.push(product)
+      }
+      return product
+    } catch (error) {
+      const status = (error as { statusCode?: number; status?: number } | undefined)
+      if ((status?.statusCode ?? status?.status) === 404) return null
+      throw error
+    }
+  }
+
   function setCategory(categoryId: string) {
     selectedCategory.value = categoryId
   }
@@ -141,6 +165,7 @@ export const useProductStore = defineStore('products', () => {
     updateCategory,
     deleteCategory,
     findByBarcode,
+    fetchByBarcode,
     setCategory,
     setSearchQuery,
     clearSearch

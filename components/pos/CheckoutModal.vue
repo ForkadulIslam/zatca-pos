@@ -9,12 +9,14 @@ import {
   ArrowLeft,
   Receipt,
   Calculator,
-  CornerDownLeft
+  CornerDownLeft,
+  AlertCircle
 } from 'lucide-vue-next'
 import { useCartStore } from '~/stores/cart'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
-import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
+import { useApi, apiErrorMessage } from '~/composables/useApi'
+import type { PaymentMethod, Invoice, PaymentDetails, ServerInvoice } from '~/types/order'
 
 const props = defineProps<{
   isOpen: boolean
@@ -28,6 +30,11 @@ const emit = defineEmits<{
 const cartStore = useCartStore()
 const authStore = useAuthStore()
 const { t, isRtl } = useLanguage()
+const { post } = useApi()
+
+/** Set while the sale is being written to the API. */
+const isSubmitting = ref(false)
+const submitError = ref<string | null>(null)
 
 const selectedMethod = ref<PaymentMethod>('cash')
 const cashTendered = ref<string>('')
@@ -108,8 +115,38 @@ function handleNumpad(val: string) {
   target.value = target.value + val
 }
 
-function processPayment() {
-  if (!isPaymentValid.value) return
+/** Receipt view of the invoice the API just created. */
+function toReceiptInvoice(row: ServerInvoice): Invoice {
+  return {
+    id: row.id,
+    invoice_number: row.invoice_number,
+    invoice_type: row.invoice_type,
+    created_at: row.created_at,
+    cashier_name: isRtl.value ? row.cashier_name_ar : row.cashier_name_en,
+    cashier_id: row.cashier_id,
+    branch_name_en: row.branch_name_en,
+    branch_name_ar: row.branch_name_ar,
+    vat_number: row.vat_number,
+    customer_id: row.customer_id,
+    customer_name: row.customer_name,
+    items: row.items.map(line => ({
+      id: line.product.id,
+      product: line.product,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      discount_amount: line.discount_amount
+    })),
+    subtotal: row.subtotal,
+    tax_amount: row.tax_amount,
+    discount_amount: row.discount_amount,
+    grand_total: row.grand_total,
+    payment: row.payment,
+    qr_code_data: row.qr_code_data
+  }
+}
+
+async function processPayment() {
+  if (!isPaymentValid.value || isSubmitting.value) return
 
   const paymentDetails: PaymentDetails = {
     method: selectedMethod.value
@@ -117,9 +154,7 @@ function processPayment() {
 
   if (selectedMethod.value === 'cash') {
     paymentDetails.cash_tendered = numericTendered.value
-    paymentDetails.cash_change = changeDue.value
   } else if (selectedMethod.value === 'card') {
-    paymentDetails.card_amount = totalPayable.value
     paymentDetails.card_ref = cardAuthRef.value
   } else if (selectedMethod.value === 'split') {
     paymentDetails.cash_amount = parseFloat(splitCashPart.value) || 0
@@ -127,26 +162,30 @@ function processPayment() {
     paymentDetails.card_ref = cardAuthRef.value
   }
 
-  const invoiceNumber = 'INV-' + new Date().getFullYear() + '-' + Math.floor(100000 + Math.random() * 900000)
+  isSubmitting.value = true
+  submitError.value = null
 
-  const invoice: Invoice = {
-    id: 'inv_' + Date.now(),
-    invoice_number: invoiceNumber,
-    created_at: new Date().toISOString(),
-    cashier_name: authStore.currentCashier?.name_ar || 'الكاشير',
-    cashier_id: authStore.currentCashier?.id || 'csh-01',
-    branch_name_en: authStore.currentCashier?.branch_name_en || 'Sulaimaniyah Branch',
-    branch_name_ar: authStore.currentCashier?.branch_name_ar || 'فرع السليمانية',
-    vat_number: '300078912300003',
-    items: JSON.parse(JSON.stringify(cartStore.items)),
-    subtotal: cartStore.summary.subtotal,
-    tax_amount: cartStore.summary.taxAmount,
-    discount_amount: cartStore.summary.discountTotal,
-    grand_total: cartStore.summary.grandTotal,
-    payment: paymentDetails
+  try {
+    // Totals, VAT and stock are all resolved server-side; the screen only
+    // sends what was rung up.
+    const created = await post<ServerInvoice>('/invoices', {
+      invoice_type: 'POS',
+      cashier_id: authStore.currentCashier?.id || 'csh-01',
+      items: cartStore.items.map(item => ({
+        product_id: item.product.id,
+        quantity: item.quantity,
+        discount_amount: item.discount_amount
+      })),
+      order_discount_amount: cartStore.cartDiscount,
+      payment: paymentDetails
+    })
+
+    emit('complete', toReceiptInvoice(created))
+  } catch (error) {
+    submitError.value = apiErrorMessage(error)
+  } finally {
+    isSubmitting.value = false
   }
-
-  emit('complete', invoice)
 }
 
 // Reset state when opening
@@ -155,6 +194,8 @@ watch(() => props.isOpen, (open) => {
     selectedMethod.value = 'cash'
     cashTendered.value = totalPayable.value.toFixed(2) // Default to exact cash
     splitCashPart.value = ''
+    submitError.value = null
+    isSubmitting.value = false
     cardAuthRef.value = 'MADA-' + Math.floor(100000 + Math.random() * 900000)
   }
 })
@@ -165,8 +206,8 @@ function handleModalKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     emit('close')
   } else if (e.key === 'Enter') {
-    if (isPaymentValid.value) {
-      processPayment()
+    if (isPaymentValid.value && !isSubmitting.value) {
+      void processPayment()
     }
   }
 }
@@ -183,6 +224,7 @@ onUnmounted(() => {
 <template>
   <div 
     v-if="isOpen"
+    data-scanner-ignore
     class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
   >
     <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh] border border-slate-200">
@@ -415,14 +457,22 @@ onUnmounted(() => {
 
           <!-- Bottom Action Buttons -->
           <div class="space-y-2 pt-4">
+            <div
+              v-if="submitError"
+              class="flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+            >
+              <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{{ submitError }}</span>
+            </div>
+
             <button
               @click="processPayment"
-              :disabled="!isPaymentValid"
+              :disabled="!isPaymentValid || isSubmitting"
               class="w-full h-14 bg-gradient-to-r from-brand-600 to-brand-700 hover:from-brand-500 hover:to-brand-600 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
             >
               <Receipt class="w-5 h-5" />
-              <span>{{ t('completeSale') }}</span>
-              <CornerDownLeft class="w-4 h-4 text-brand-200" />
+              <span>{{ isSubmitting ? (isRtl ? 'جارٍ حفظ الفاتورة...' : 'Saving invoice...') : t('completeSale') }}</span>
+              <CornerDownLeft v-if="!isSubmitting" class="w-4 h-4 text-brand-200" />
             </button>
 
             <button

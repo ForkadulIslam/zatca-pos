@@ -129,6 +129,7 @@ function processPayment() {
   completedInvoice.value = {
     id: 'inv_' + Date.now(),
     invoice_number: invoiceNumber,
+    invoice_type: 'POS',
     created_at: new Date().toISOString(),
     cashier_name: authStore.currentCashier?.name_ar || 'الكاشير',
     cashier_id: authStore.currentCashier?.id || 'csh-01',

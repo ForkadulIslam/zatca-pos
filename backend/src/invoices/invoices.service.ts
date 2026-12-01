@@ -1,33 +1,61 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
+import { DataSource, In, Repository } from 'typeorm';
 import { AuthService } from '../auth/auth.service.js';
+import type { Product as ProductRecord } from '../catalog/catalog.types.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { BUSINESS } from '../common/business.js';
 import { fromCents, splitInclusiveVat, toCents } from '../common/money.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import { InvoiceDetailEntity } from './invoice-detail.entity.js';
+import { InvoiceEntity } from './invoice.entity.js';
 import type { Invoice, InvoiceLine, PaymentDetails } from './invoice.types.js';
 import { buildZatcaQrPayload } from './zatca-qr.js';
 
+/** Shown on receipts for anonymous sales (`customer_id` NULL). */
+const WALK_IN_CUSTOMER = 'Walk-in Customer';
+
 @Injectable()
 export class InvoicesService {
-  private readonly invoices: Invoice[] = [];
-  private readonly dailySequence = new Map<string, number>();
-
   constructor(
+    @InjectRepository(InvoiceEntity)
+    private readonly invoices: Repository<InvoiceEntity>,
+    @InjectRepository(InvoiceDetailEntity)
+    private readonly details: Repository<InvoiceDetailEntity>,
+    private readonly dataSource: DataSource,
     private readonly catalogService: CatalogService,
     private readonly authService: AuthService,
   ) {}
 
-  findAll(): Invoice[] {
-    return [...this.invoices].reverse();
+  async findAll(): Promise<Invoice[]> {
+    const headers = await this.invoices.find({ order: { created_at: 'DESC' } });
+    if (headers.length === 0) return [];
+
+    const lines = await this.details.find({
+      where: { invoice_id: In(headers.map((header) => header.id)) },
+      order: { line_number: 'ASC' },
+    });
+    const linesByInvoice = new Map<string, InvoiceDetailEntity[]>();
+    for (const line of lines) {
+      const group = linesByInvoice.get(line.invoice_id);
+      if (group) group.push(line);
+      else linesByInvoice.set(line.invoice_id, [line]);
+    }
+
+    return headers.map((header) => this.toRecord(header, linesByInvoice.get(header.id) ?? []));
   }
 
-  findOne(id: string): Invoice {
-    const invoice = this.invoices.find((candidate) => candidate.id === id);
-    if (!invoice) {
+  async findOne(id: string): Promise<Invoice> {
+    const header = await this.invoices.findOneBy({ id });
+    if (!header) {
       throw new NotFoundException(`Invoice ${id} was not found`);
     }
-    return invoice;
+    const lines = await this.details.find({
+      where: { invoice_id: id },
+      order: { line_number: 'ASC' },
+    });
+    return this.toRecord(header, lines);
   }
 
   async create(dto: CreateInvoiceDto): Promise<Invoice> {
@@ -85,39 +113,35 @@ export class InvoicesService {
     // Validate payment before mutating stock so a failed sale changes nothing.
     const payment = this.buildPayment(dto.payment, grandCents);
 
-    for (const [productId, quantity] of stockNeeded) {
-      await this.catalogService.decreaseStock(productId, quantity);
-    }
-
     const createdAt = new Date();
-    const invoice: Invoice = {
-      id: `inv-${randomUUID()}`,
-      invoice_number: this.nextInvoiceNumber(createdAt),
-      created_at: createdAt.toISOString(),
+    const id = `inv-${randomUUID()}`;
+    const invoiceNumber = await this.nextInvoiceNumber(createdAt);
+    const customerId = dto.customer_id?.trim() || null;
+    const customerName = dto.customer_name?.trim() || null;
+
+    const header: InvoiceEntity = {
+      id,
+      invoice_number: invoiceNumber,
+      invoice_type: dto.invoice_type,
+      created_at: createdAt,
+      customer_id: customerId,
+      customer_name: customerName,
       cashier_id: cashier.id,
       cashier_name_en: cashier.name_en,
       cashier_name_ar: cashier.name_ar,
       branch_name_en: cashier.branch_name_en,
       branch_name_ar: cashier.branch_name_ar,
       vat_number: BUSINESS.vatNumber,
-      customer_name: dto.customer_name,
-      items: pricedLines.map(
-        (line): InvoiceLine => ({
-          id: line.product.id,
-          product: line.product,
-          quantity: line.quantity,
-          unit_price: line.product.price,
-          discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
-          net_amount: fromCents(line.netCents),
-          tax_amount: fromCents(line.taxCents),
-          line_total: fromCents(line.taxableCents),
-        }),
-      ),
       subtotal: fromCents(subtotalCents),
       tax_amount: fromCents(taxCents),
       discount_amount: fromCents(discountCents),
       grand_total: fromCents(grandCents),
-      payment,
+      payment_method: payment.method,
+      cash_tendered: payment.cash_tendered ?? null,
+      cash_change: payment.cash_change ?? null,
+      cash_amount: payment.cash_amount ?? null,
+      card_amount: payment.card_amount ?? null,
+      card_ref: payment.card_ref ?? null,
       qr_code_data: buildZatcaQrPayload({
         sellerName: BUSINESS.sellerNameEn,
         vatNumber: BUSINESS.vatNumber,
@@ -127,15 +151,53 @@ export class InvoicesService {
       }),
     };
 
-    this.invoices.push(invoice);
-    return invoice;
+    const detailRows: Array<Omit<InvoiceDetailEntity, 'id'>> = pricedLines.map((line, index) => ({
+      invoice_id: id,
+      line_number: index + 1,
+      product_id: line.product.id,
+      product_name_en: line.product.name_en,
+      product_name_ar: line.product.name_ar,
+      barcode: line.product.barcode,
+      sku: line.product.sku,
+      category_id: line.product.category_id,
+      unit: line.product.unit,
+      quantity: line.quantity,
+      unit_price: line.product.price,
+      vat_rate: line.product.vat_rate,
+      discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
+      line_total: fromCents(line.taxableCents),
+      net_amount: fromCents(line.netCents),
+      tax_amount: fromCents(line.taxCents),
+    }));
+
+    // Stock, header and lines commit together: a half-written sale cannot leak.
+    await this.dataSource.transaction(async (manager) => {
+      for (const [productId, quantity] of stockNeeded) {
+        await this.catalogService.decreaseStock(productId, quantity, manager);
+      }
+      await manager.getRepository(InvoiceEntity).insert(header);
+      await manager.getRepository(InvoiceDetailEntity).insert(detailRows);
+    });
+
+    return this.toRecord(header, detailRows);
   }
 
-  private nextInvoiceNumber(date: Date): string {
-    const day = date.toISOString().slice(0, 10).replaceAll('-', '');
-    const next = (this.dailySequence.get(day) ?? 0) + 1;
-    this.dailySequence.set(day, next);
-    return `INV-${day}-${String(next).padStart(4, '0')}`;
+  private async nextInvoiceNumber(date: Date): Promise<string> {
+    const day = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('');
+    const prefix = `INV-${day}-`;
+
+    const last = await this.invoices
+      .createQueryBuilder('invoice')
+      .where('invoice.invoice_number LIKE :prefix', { prefix: `${prefix}%` })
+      .orderBy('invoice.invoice_number', 'DESC')
+      .getOne();
+
+    const lastSequence = last ? Number(last.invoice_number.slice(prefix.length)) : 0;
+    return `${prefix}${String(lastSequence + 1).padStart(4, '0')}`;
   }
 
   private buildPayment(
@@ -175,6 +237,71 @@ export class InvoicesService {
       cash_amount: fromCents(cashCents),
       card_amount: fromCents(cardCents),
       ...(payment.card_ref ? { card_ref: payment.card_ref } : {}),
+    };
+  }
+
+  /** Maps a header plus its stored lines back to the API invoice shape. */
+  private toRecord(
+    header: InvoiceEntity,
+    lines: Array<Omit<InvoiceDetailEntity, 'id'>>,
+  ): Invoice {
+    const orderedLines = [...lines].sort((a, b) => a.line_number - b.line_number);
+    const items: InvoiceLine[] = orderedLines.map((line) => {
+      const product: ProductRecord = {
+        id: line.product_id,
+        name_en: line.product_name_en,
+        name_ar: line.product_name_ar,
+        barcode: line.barcode,
+        sku: line.sku,
+        category_id: line.category_id,
+        price: line.unit_price,
+        cost_price: 0,
+        vat_rate: line.vat_rate,
+        unit: line.unit,
+        stock_quantity: 0,
+        image: null,
+        color: null,
+      };
+      return {
+        id: line.product_id,
+        product,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        discount_amount: line.discount_amount,
+        net_amount: line.net_amount,
+        tax_amount: line.tax_amount,
+        line_total: line.line_total,
+      };
+    });
+
+    const payment: PaymentDetails = { method: header.payment_method };
+    if (header.cash_tendered !== null) payment.cash_tendered = header.cash_tendered;
+    if (header.cash_change !== null) payment.cash_change = header.cash_change;
+    if (header.cash_amount !== null) payment.cash_amount = header.cash_amount;
+    if (header.card_amount !== null) payment.card_amount = header.card_amount;
+    if (header.card_ref) payment.card_ref = header.card_ref;
+
+    return {
+      id: header.id,
+      invoice_number: header.invoice_number,
+      invoice_type: header.invoice_type,
+      created_at: header.created_at.toISOString(),
+      customer_id: header.customer_id,
+      customer_name:
+        header.customer_name ?? (header.customer_id ? 'Customer' : WALK_IN_CUSTOMER),
+      cashier_id: header.cashier_id,
+      cashier_name_en: header.cashier_name_en,
+      cashier_name_ar: header.cashier_name_ar,
+      branch_name_en: header.branch_name_en,
+      branch_name_ar: header.branch_name_ar,
+      vat_number: header.vat_number,
+      items,
+      subtotal: header.subtotal,
+      tax_amount: header.tax_amount,
+      discount_amount: header.discount_amount,
+      grand_total: header.grand_total,
+      payment,
+      qr_code_data: header.qr_code_data,
     };
   }
 }
