@@ -15,8 +15,18 @@ const companyFields = z.object({
   plot: z.string().trim().min(1).max(20),
 });
 
-export const createCompanySchema = companyFields;
-export const updateCompanySchema = companyFields.partial();
+/** Company admin credentials. `login_id` is unique across companies. */
+const credentials = {
+  login_id: z.string().trim().min(1).max(64),
+  password: z.string().min(8).max(128),
+};
+
+// A new company must be created with an admin login so it can sign in.
+export const createCompanySchema = companyFields.extend(credentials);
+
+export const updateCompanySchema = companyFields
+  .partial()
+  .extend({ login_id: credentials.login_id.optional(), password: credentials.password.optional() });
 
 export type CreateCompanyDto = z.infer<typeof createCompanySchema>;
 export type UpdateCompanyDto = z.infer<typeof updateCompanySchema>;

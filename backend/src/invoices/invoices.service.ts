@@ -2,11 +2,12 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, In, Repository } from 'typeorm';
-import { AuthService } from '../auth/auth.service.js';
+import { BranchService } from '../branch/branch.service.js';
 import type { Product as ProductRecord } from '../catalog/catalog.types.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { BUSINESS } from '../common/business.js';
 import { fromCents, splitInclusiveVat, toCents } from '../common/money.js';
+import { SalesmanService } from '../salesman/salesman.service.js';
 import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
@@ -25,7 +26,8 @@ export class InvoicesService {
     private readonly details: Repository<InvoiceDetailEntity>,
     private readonly dataSource: DataSource,
     private readonly catalogService: CatalogService,
-    private readonly authService: AuthService,
+    private readonly salesmanService: SalesmanService,
+    private readonly branchService: BranchService,
   ) {}
 
   async findAll(): Promise<Invoice[]> {
@@ -59,7 +61,8 @@ export class InvoicesService {
   }
 
   async create(dto: CreateInvoiceDto): Promise<Invoice> {
-    const cashier = this.authService.findByIdOrFail(dto.cashier_id);
+    const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
+    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
 
     // Prices always come from the catalog, never from the client.
     const lines = await Promise.all(
@@ -126,11 +129,12 @@ export class InvoicesService {
       created_at: createdAt,
       customer_id: customerId,
       customer_name: customerName,
-      cashier_id: cashier.id,
-      cashier_name_en: cashier.name_en,
-      cashier_name_ar: cashier.name_ar,
-      branch_name_en: cashier.branch_name_en,
-      branch_name_ar: cashier.branch_name_ar,
+      cashier_id: String(salesman.id),
+      // The legacy snapshot columns are 120 chars wide; branch/salesman names are 180.
+      cashier_name_en: salesman.name.slice(0, 120),
+      cashier_name_ar: salesman.name.slice(0, 120),
+      branch_name_en: branch.name.slice(0, 120),
+      branch_name_ar: branch.name.slice(0, 120),
       vat_number: BUSINESS.vatNumber,
       subtotal: fromCents(subtotalCents),
       tax_amount: fromCents(taxCents),

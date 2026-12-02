@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { hashPassword } from '../common/password.js';
 import { isDuplicateEntry, isForeignKeyViolation } from '../common/typeorm-errors.js';
 import { Company } from './company.entity.js';
 import type { CreateCompanyDto, UpdateCompanyDto } from './dto/company.dto.js';
@@ -26,7 +27,11 @@ export class CompanyService {
 
   async create(dto: CreateCompanyDto): Promise<Company> {
     try {
-      return await this.companies.save(this.companies.create(dto));
+      const created = await this.companies.save(
+        this.companies.create({ ...dto, password: hashPassword(dto.password) }),
+      );
+      // Re-read so the password hash never lands in an API response.
+      return this.findOneOrFail(created.id);
     } catch (error) {
       throw this.translateWriteError(error, dto);
     }
@@ -37,14 +42,18 @@ export class CompanyService {
       return this.findOneOrFail(id);
     }
 
+    const updates: UpdateCompanyDto = changes.password
+      ? { ...changes, password: hashPassword(changes.password) }
+      : changes;
+
     try {
-      const result = await this.companies.update({ id }, changes);
+      const result = await this.companies.update({ id }, updates);
       if (!result.affected) {
         throw new NotFoundException(`Company ${id} was not found`);
       }
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
-      throw this.translateWriteError(error, changes);
+      throw this.translateWriteError(error, updates);
     }
 
     return this.findOneOrFail(id);
@@ -68,7 +77,7 @@ export class CompanyService {
   private translateWriteError(error: unknown, fields: UpdateCompanyDto): Error {
     if (isDuplicateEntry(error)) {
       return new ConflictException(
-        `A company with VAT number ${fields.vat_number ?? ''} or custom ID ${fields.custom_id ?? ''} already exists`.trim(),
+        `A company with VAT number ${fields.vat_number ?? ''}, custom ID ${fields.custom_id ?? ''} or login ID ${fields.login_id ?? ''} already exists`.trim(),
       );
     }
     return error instanceof Error ? error : new Error(String(error));

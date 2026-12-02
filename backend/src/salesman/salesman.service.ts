@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { BranchService } from '../branch/branch.service.js';
 import { CompanyService } from '../company/company.service.js';
+import { hashPassword } from '../common/password.js';
 import { isDuplicateEntry, isForeignKeyViolation } from '../common/typeorm-errors.js';
 import type { CreateSalesmanDto, UpdateSalesmanDto } from './dto/salesman.dto.js';
 import { Salesman } from './salesman.entity.js';
@@ -43,7 +44,14 @@ export class SalesmanService {
     await this.assertBranchBelongsToCompany(dto.company_id, dto.branch_id);
 
     try {
-      return await this.salesmen.save(this.salesmen.create(dto));
+      const created = await this.salesmen.save(
+        this.salesmen.create({
+          ...dto,
+          password: dto.password ? hashPassword(dto.password) : null,
+        }),
+      );
+      // Re-read so the password hash never lands in an API response.
+      return this.findOneOrFail(created.id);
     } catch (error) {
       throw this.translateWriteError(error, dto);
     }
@@ -62,14 +70,18 @@ export class SalesmanService {
       await this.assertBranchBelongsToCompany(companyId, branchId);
     }
 
+    const updates: UpdateSalesmanDto = changes.password
+      ? { ...changes, password: hashPassword(changes.password) }
+      : changes;
+
     try {
-      const result = await this.salesmen.update({ id }, changes);
+      const result = await this.salesmen.update({ id }, updates);
       if (!result.affected) {
         throw new NotFoundException(`Salesman ${id} was not found`);
       }
     } catch (error) {
       if (error instanceof NotFoundException) throw error;
-      throw this.translateWriteError(error, changes);
+      throw this.translateWriteError(error, updates);
     }
 
     return this.findOneOrFail(id);

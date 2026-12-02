@@ -8,12 +8,14 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+
 import { Branch } from '../branch/branch.entity.js';
 import { Company } from '../company/company.entity.js';
 
 /**
  * A salesman belongs to exactly one branch of one company.
- * `code` is unique per company and is the staff reference used on receipts.
+ * `code` is unique per company and doubles as the login ID for the POS;
+ * `password` holds its scrypt hash and is never selected by default.
  */
 @Entity('saler_info')
 @Index(['company_id', 'code'], { unique: true })
@@ -43,6 +45,10 @@ export class Salesman {
 
   @Column({ type: 'varchar', length: 32 })
   phone: string;
+
+  /** Scrypt hash produced by `hashPassword`. NULL until a login is set. */
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  password: string | null;
 
   @CreateDateColumn({ type: 'datetime', precision: 3, default: () => 'CURRENT_TIMESTAMP(3)' })
   created_at: Date;

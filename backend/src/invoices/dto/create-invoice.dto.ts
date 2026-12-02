@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { idSchema } from '../../common/validation.js';
 
 export const invoiceItemSchema = z.object({
   product_id: z.string().min(1),
@@ -17,7 +18,8 @@ export const paymentSchema = z.object({
 export const createInvoiceSchema = z.object({
   /** POS screen sends POS (default); the ERP module will send ERP. */
   invoice_type: z.enum(['POS', 'ERP']).default('POS'),
-  cashier_id: z.string().min(1),
+  /** The salesman (staff member) who completed the sale. */
+  salesman_id: idSchema,
   /** Omit or null for the walk-in customer. */
   customer_id: z.string().trim().max(64).nullish(),
   customer_name: z.string().trim().max(120).optional(),

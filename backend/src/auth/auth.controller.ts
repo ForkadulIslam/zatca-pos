@@ -1,14 +1,44 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthService } from './auth.service.js';
-import { loginSchema, type LoginDto } from './dto/login.dto.js';
+import {
+  companyLoginSchema,
+  salesmanLoginSchema,
+  type CompanyLoginDto,
+  type SalesmanLoginDto,
+} from './dto/login.dto.js';
+import { JwtAuthGuard, type AuthenticatedRequest } from './jwt-auth.guard.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post('login')
+  /** Company administrator login (`company_info.login_id` + password). */
+  @Post('login/company')
   @HttpCode(HttpStatus.OK)
-  login(@Body({ schema: loginSchema }) body: LoginDto) {
-    return { cashier: this.authService.login(body) };
+  loginCompany(@Body({ schema: companyLoginSchema }) body: CompanyLoginDto) {
+    return this.authService.loginCompany(body);
+  }
+
+  /** Salesman login (`saler_info.code` + password). */
+  @Post('login/salesman')
+  @HttpCode(HttpStatus.OK)
+  loginSalesman(@Body({ schema: salesmanLoginSchema }) body: SalesmanLoginDto) {
+    return this.authService.loginSalesman(body);
+  }
+
+  /** Echoes the claims of the bearer token, useful for session restore. */
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  me(@Req() request: AuthenticatedRequest) {
+    return request.user;
   }
 }

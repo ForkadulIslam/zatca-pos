@@ -32,6 +32,15 @@ export class Company {
   @Column({ type: 'varchar', length: 64 })
   custom_id: string;
 
+  /** Company admin login. NULL for rows created before logins existed. */
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  login_id: string | null;
+
+  /** Scrypt hash produced by `hashPassword`; never selected by default. */
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
+  password: string | null;
+
   @Column({ type: 'varchar', length: 180 })
   model: string;
 

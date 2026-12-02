@@ -1,13 +1,16 @@
 import { z } from 'zod';
 
-export const loginSchema = z
-  .object({
-    pin: z.string().regex(/^\d{4}$/, 'PIN must be 4 digits').optional(),
-    email: z.email().optional(),
-    password: z.string().min(4).optional(),
-  })
-  .refine((body) => body.pin !== undefined || (body.email !== undefined && body.password !== undefined), {
-    message: 'Provide a PIN, or an email and password',
-  });
+/** Company admin login: the unique `company_info.login_id` plus its password. */
+export const companyLoginSchema = z.object({
+  login_id: z.string().trim().min(1).max(64),
+  password: z.string().min(1).max(128),
+});
 
-export type LoginDto = z.infer<typeof loginSchema>;
+/** Salesman login: the `saler_info.code` plus its password. */
+export const salesmanLoginSchema = z.object({
+  code: z.string().trim().min(1).max(32),
+  password: z.string().min(1).max(128),
+});
+
+export type CompanyLoginDto = z.infer<typeof companyLoginSchema>;
+export type SalesmanLoginDto = z.infer<typeof salesmanLoginSchema>;

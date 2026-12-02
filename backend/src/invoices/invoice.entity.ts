@@ -11,9 +11,11 @@ const toNumber = {
  * Sales header. One row per completed sale, independent of where it was made:
  * the POS screen writes `POS`, the ERP module will write `ERP`.
  *
- * Customer and cashier data are snapshotted so old invoices stay readable even
- * when a customer is edited later. `customer_id` stays NULL for the anonymous
- * walk-in customer, whose name is then stored in `customer_name`.
+ * Customer and staff data are snapshotted so old invoices stay readable even
+ * when a customer or salesman is edited later. The `cashier_*` columns keep
+ * their historical names but hold the salesman who completed the sale.
+ * `customer_id` stays NULL for the anonymous walk-in customer, whose name is
+ * then stored in `customer_name`.
  */
 @Entity('invoices')
 export class InvoiceEntity {
