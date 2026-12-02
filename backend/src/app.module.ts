@@ -1,12 +1,23 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BranchModule } from './branch/branch.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
+import { CompanyModule } from './company/company.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
+import { SalesmanModule } from './salesman/salesman.module.js';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, CatalogModule, InvoicesModule],
+  imports: [
+    DatabaseModule,
+    AuthModule,
+    CatalogModule,
+    InvoicesModule,
+    CompanyModule,
+    BranchModule,
+    SalesmanModule,
+  ],
   controllers: [AppController],
 })
 export class AppModule {}
