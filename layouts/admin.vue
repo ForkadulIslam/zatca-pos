@@ -50,8 +50,8 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-const productsGroupOpen = ref(true)
-const businessGroupOpen = ref(true)
+const productsGroupOpen = ref(false)
+const businessGroupOpen = ref(false)
 
 function syncViewport() {
   isMobile.value = window.innerWidth < 1024
@@ -112,6 +112,16 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/company') ||
   route.path.startsWith('/admin/branches') ||
   route.path.startsWith('/admin/salesmen')
+)
+
+// Submenus stay hidden by default and only open for the active group.
+watch(
+  () => route.path,
+  () => {
+    if (inCatalog.value) productsGroupOpen.value = true
+    if (inBusiness.value) businessGroupOpen.value = true
+  },
+  { immediate: true }
 )
 
 function isNavActive(item: { view: string, target: string }) {
@@ -198,6 +208,7 @@ function goToPos() {
             class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
             :class="inCatalog ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
             @click="productsGroupOpen = !productsGroupOpen"
+            :aria-expanded="productsGroupOpen"
           >
             <Package class="w-4 h-4 shrink-0 text-emerald-400" />
             <span class="flex-1 text-start">{{ t('productsTab') }}</span>
@@ -236,6 +247,7 @@ function goToPos() {
             class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
             :class="inBusiness ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
             @click="businessGroupOpen = !businessGroupOpen"
+            :aria-expanded="businessGroupOpen"
           >
             <Building2 class="w-4 h-4 shrink-0 text-emerald-400" />
             <span class="flex-1 text-start">{{ t('business') }}</span>

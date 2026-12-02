@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { X, UserRound, AlertCircle, Save } from 'lucide-vue-next'
+import { X, UserRound, AlertCircle, Save, Building2 } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { Branch, Company, Salesman, SalesmanInput } from '~/types/tenancy'
 
 const props = defineProps<{
   isOpen: boolean
   salesman: Salesman | null
-  companies: Company[]
+  company: Company | null
   branches: Branch[]
   submitting: boolean
   error: string
@@ -24,7 +24,7 @@ const localError = ref('')
 
 const title = computed(() => (props.salesman ? t('editSalesman') : t('addSalesman')))
 
-// A salesman's branch must belong to the selected company.
+// A salesman's branch must belong to the single company of the application.
 const companyBranches = computed(() => props.branches.filter(b => b.company_id === form.value.company_id))
 
 watch(
@@ -42,7 +42,7 @@ watch(
       }
       return
     }
-    const companyId = props.companies[0]?.id ?? 0
+    const companyId = props.company?.id ?? 0
     form.value = {
       company_id: companyId,
       branch_id: props.branches.find(b => b.company_id === companyId)?.id ?? 0,
@@ -55,28 +55,24 @@ watch(
 
 // The sidebar "Add Salesman" link opens this modal before the API data arrives.
 watch(
-  () => [props.companies, props.branches] as const,
-  ([companies, branches]) => {
-    if (!props.isOpen || form.value.company_id) return
-    const firstCompany = companies[0]
-    if (!firstCompany) return
-    form.value.company_id = firstCompany.id
+  () => [props.company, props.branches] as const,
+  ([company, branches]) => {
+    if (!props.isOpen || form.value.company_id || !company) return
+    form.value.company_id = company.id
     if (!form.value.branch_id) {
-      form.value.branch_id = branches.find(b => b.company_id === firstCompany.id)?.id ?? 0
+      form.value.branch_id = branches.find(b => b.company_id === company.id)?.id ?? 0
     }
   }
 )
 
-function onCompanyChange() {
-  if (!companyBranches.value.some(b => b.id === form.value.branch_id)) {
-    form.value.branch_id = companyBranches.value[0]?.id ?? 0
-  }
-}
-
 function submit() {
   localError.value = ''
-  if (!form.value.company_id || !form.value.branch_id) {
-    localError.value = t('selectCompanyBranch')
+  if (!form.value.company_id) {
+    localError.value = t('companyRequired')
+    return
+  }
+  if (!form.value.branch_id) {
+    localError.value = t('selectBranch')
     return
   }
   if (!form.value.code.trim() || !form.value.name.trim() || !form.value.phone.trim()) {
@@ -124,15 +120,13 @@ function submit() {
             <span>{{ localError || error }}</span>
           </div>
 
-          <label class="block">
+          <div class="block">
             <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('companyLabel') }}</span>
-            <select v-model.number="form.company_id" required class="admin-input" @change="onCompanyChange">
-              <option :value="0" disabled>{{ t('companyLabel') }}</option>
-              <option v-for="option in companies" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
+            <div class="admin-input flex items-center gap-2 bg-slate-50 text-slate-700 cursor-default">
+              <Building2 class="w-4 h-4 shrink-0 text-emerald-600" />
+              <span class="font-bold truncate">{{ company?.name ?? '—' }}</span>
+            </div>
+          </div>
 
           <label class="block">
             <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('branchLabel') }}</span>

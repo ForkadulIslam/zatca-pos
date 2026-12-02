@@ -162,7 +162,6 @@ const translations = {
     phoneLabel: 'الهاتف',
     companyLabel: 'الشركة',
     branchLabel: 'الفرع',
-    allCompanies: 'كل الشركات',
     allBranches: 'كل الفروع',
     addBranch: 'فرع جديد',
     editBranch: 'تعديل الفرع',
@@ -181,7 +180,8 @@ const translations = {
     emptySalesmenDesc: 'أضف أول مندوب واربطه بفرع',
     lastUpdated: 'آخر تحديث',
     requiredFields: 'يرجى تعبئة الحقول المطلوبة',
-    selectCompanyBranch: 'اختر الشركة والفرع'
+    companyRequired: 'لا يوجد سجل شركة، أنشئ الشركة أولاً',
+    selectBranch: 'اختر الفرع'
   },
   en: {
     // App & Header
@@ -344,7 +344,6 @@ const translations = {
     phoneLabel: 'Phone',
     companyLabel: 'Company',
     branchLabel: 'Branch',
-    allCompanies: 'All companies',
     allBranches: 'All branches',
     addBranch: 'New Branch',
     editBranch: 'Edit Branch',
@@ -363,7 +362,8 @@ const translations = {
     emptySalesmenDesc: 'Add the first salesman and link them to a branch',
     lastUpdated: 'Last updated',
     requiredFields: 'Please fill in the required fields',
-    selectCompanyBranch: 'Select a company and a branch'
+    companyRequired: 'No company record found, create the company first',
+    selectBranch: 'Select a branch'
   }
 }
 

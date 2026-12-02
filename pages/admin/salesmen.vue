@@ -6,6 +6,7 @@ import {
   Pencil,
   UserRound,
   Phone,
+  Building2,
   AlertTriangle,
   RefreshCw
 } from 'lucide-vue-next'
@@ -145,7 +146,7 @@ async function handleSave(payload: SalesmanInput) {
           </button>
           <button
             @click="openCreate"
-            :disabled="!!store.loadError || store.branches.length === 0"
+            :disabled="!!store.loadError || !store.company || store.branches.length === 0"
             class="h-10 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-600/25 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
           >
             <Plus class="w-4 h-4" />
@@ -181,6 +182,11 @@ async function handleSave(payload: SalesmanInput) {
             {{ option.code }} — {{ option.name }}
           </option>
         </select>
+
+        <div class="h-10 px-3 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 sm:w-56 min-w-0">
+          <Building2 class="w-4 h-4 shrink-0 text-emerald-600" />
+          <span class="truncate">{{ store.company?.name ?? '—' }}</span>
+        </div>
       </div>
     </div>
 
@@ -286,7 +292,7 @@ async function handleSave(payload: SalesmanInput) {
         <p class="text-sm font-bold text-slate-700">{{ t('emptySalesmen') }}</p>
         <p class="text-xs text-slate-400 mt-1">{{ t('emptySalesmenDesc') }}</p>
         <button
-          v-if="!store.loadError && store.branches.length > 0"
+          v-if="!store.loadError && store.company && store.branches.length > 0"
           @click="openCreate"
           class="mt-4 h-10 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-600/25 flex items-center gap-2"
         >
@@ -299,7 +305,7 @@ async function handleSave(payload: SalesmanInput) {
     <SalesmanFormModal
       :is-open="modalOpen"
       :salesman="editing"
-      :companies="store.companies"
+      :company="store.company"
       :branches="store.branches"
       :submitting="submitting"
       :error="modalError"

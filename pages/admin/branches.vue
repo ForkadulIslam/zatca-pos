@@ -6,6 +6,7 @@ import {
   Pencil,
   GitBranch,
   MapPin,
+  Building2,
   AlertTriangle,
   RefreshCw
 } from 'lucide-vue-next'
@@ -22,7 +23,6 @@ const route = useRoute()
 const router = useRouter()
 
 const search = ref('')
-const companyFilter = ref<number | ''>('')
 const modalOpen = ref(false)
 const editing = ref<Branch | null>(null)
 const submitting = ref(false)
@@ -33,19 +33,13 @@ onMounted(() => {
 })
 
 const filtered = computed(() => {
-  let rows = store.branches
-  if (companyFilter.value !== '') {
-    rows = rows.filter(b => b.company_id === companyFilter.value)
-  }
   const q = search.value.trim().toLowerCase()
-  if (q) {
-    rows = rows.filter(b =>
-      b.name.toLowerCase().includes(q) ||
-      b.code.toLowerCase().includes(q) ||
-      b.location.toLowerCase().includes(q)
-    )
-  }
-  return rows
+  if (!q) return store.branches
+  return store.branches.filter(b =>
+    b.name.toLowerCase().includes(q) ||
+    b.code.toLowerCase().includes(q) ||
+    b.location.toLowerCase().includes(q)
+  )
 })
 
 function companyName(companyId: number): string {
@@ -140,7 +134,7 @@ async function handleSave(payload: BranchInput) {
           </button>
           <button
             @click="openCreate"
-            :disabled="!!store.loadError || store.companies.length === 0"
+            :disabled="!!store.loadError || !store.company"
             class="h-10 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-600/25 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center gap-2"
           >
             <Plus class="w-4 h-4" />
@@ -167,15 +161,10 @@ async function handleSave(payload: BranchInput) {
           </button>
         </div>
 
-        <select
-          v-model="companyFilter"
-          class="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-emerald-500 sm:w-64"
-        >
-          <option value="">{{ t('allCompanies') }}</option>
-          <option v-for="option in store.companies" :key="option.id" :value="option.id">
-            {{ option.name }}
-          </option>
-        </select>
+        <div class="h-10 px-3 flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 sm:w-64 min-w-0">
+          <Building2 class="w-4 h-4 shrink-0 text-emerald-600" />
+          <span class="truncate">{{ store.company?.name ?? '—' }}</span>
+        </div>
       </div>
     </div>
 
@@ -274,7 +263,7 @@ async function handleSave(payload: BranchInput) {
         <p class="text-sm font-bold text-slate-700">{{ t('emptyBranches') }}</p>
         <p class="text-xs text-slate-400 mt-1">{{ t('emptyBranchesDesc') }}</p>
         <button
-          v-if="!store.loadError && store.companies.length > 0"
+          v-if="!store.loadError && store.company"
           @click="openCreate"
           class="mt-4 h-10 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow-md shadow-emerald-600/25 flex items-center gap-2"
         >
@@ -287,7 +276,7 @@ async function handleSave(payload: BranchInput) {
     <BranchFormModal
       :is-open="modalOpen"
       :branch="editing"
-      :companies="store.companies"
+      :company="store.company"
       :submitting="submitting"
       :error="modalError"
       @close="closeModal"

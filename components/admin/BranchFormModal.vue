@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { X, GitBranch, AlertCircle, Save } from 'lucide-vue-next'
+import { X, GitBranch, AlertCircle, Save, Building2 } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { Branch, BranchInput, Company } from '~/types/tenancy'
 
 const props = defineProps<{
   isOpen: boolean
   branch: Branch | null
-  companies: Company[]
+  company: Company | null
   submitting: boolean
   error: string
 }>()
@@ -23,6 +23,10 @@ const localError = ref('')
 
 const title = computed(() => (props.branch ? t('editBranch') : t('addBranch')))
 
+function defaultCompanyId() {
+  return props.branch?.company_id ?? props.company?.id ?? 0
+}
+
 watch(
   () => props.isOpen,
   (open) => {
@@ -36,7 +40,7 @@ watch(
           location: props.branch.location
         }
       : {
-          company_id: props.companies[0]?.id ?? 0,
+          company_id: defaultCompanyId(),
           code: '',
           name: '',
           location: ''
@@ -46,18 +50,17 @@ watch(
 
 // The sidebar "Add Branch" link opens this modal before the API data arrives.
 watch(
-  () => props.companies,
-  (list) => {
-    if (!props.isOpen || form.value.company_id) return
-    const first = list[0]
-    if (first) form.value.company_id = first.id
+  () => props.company,
+  (company) => {
+    if (!props.isOpen || form.value.company_id || !company) return
+    form.value.company_id = company.id
   }
 )
 
 function submit() {
   localError.value = ''
   if (!form.value.company_id) {
-    localError.value = t('companyLabel')
+    localError.value = t('companyRequired')
     return
   }
   if (!form.value.code.trim() || !form.value.name.trim() || !form.value.location.trim()) {
@@ -104,15 +107,13 @@ function submit() {
             <span>{{ localError || error }}</span>
           </div>
 
-          <label class="block">
+          <div class="block">
             <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('companyLabel') }}</span>
-            <select v-model.number="form.company_id" required class="admin-input">
-              <option :value="0" disabled>{{ t('companyLabel') }}</option>
-              <option v-for="option in companies" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-          </label>
+            <div class="admin-input flex items-center gap-2 bg-slate-50 text-slate-700 cursor-default">
+              <Building2 class="w-4 h-4 shrink-0 text-emerald-600" />
+              <span class="font-bold truncate">{{ company?.name ?? '—' }}</span>
+            </div>
+          </div>
 
           <label class="block">
             <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('codeLabel') }}</span>
