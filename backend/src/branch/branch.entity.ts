@@ -5,7 +5,7 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { Company } from '../company/company.entity.js';
@@ -17,11 +17,11 @@ import { Company } from '../company/company.entity.js';
 @Entity('branch_info')
 @Index(['company_id', 'code'], { unique: true })
 export class Branch {
-  @PrimaryColumn({ type: 'varchar', length: 64 })
-  id: string;
+  @PrimaryGeneratedColumn()
+  id: number;
 
-  @Column({ type: 'varchar', length: 64 })
-  company_id: string;
+  @Column({ type: 'int' })
+  company_id: number;
 
   @ManyToOne(() => Company, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'company_id' })

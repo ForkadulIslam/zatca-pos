@@ -9,10 +9,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import { BranchService } from './branch.service.js';
 import {
+  branchQuerySchema,
   createBranchSchema,
   updateBranchSchema,
+  type BranchQuery,
   type CreateBranchDto,
   type UpdateBranchDto,
 } from './dto/branch.dto.js';
@@ -22,12 +25,12 @@ export class BranchController {
   constructor(private readonly branchService: BranchService) {}
 
   @Get()
-  findAll(@Query('company_id') companyId?: string) {
-    return this.branchService.findAll(companyId);
+  findAll(@Query({ schema: branchQuerySchema }) query: BranchQuery) {
+    return this.branchService.findAll(query.company_id);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.branchService.findOneOrFail(id);
   }
 
@@ -38,7 +41,7 @@ export class BranchController {
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param('id', { schema: idSchema }) id: number,
     @Body({ schema: updateBranchSchema }) body: UpdateBranchDto,
   ) {
     return this.branchService.update(id, body);
@@ -46,7 +49,7 @@ export class BranchController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
+  remove(@Param('id', { schema: idSchema }) id: number) {
     return this.branchService.remove(id);
   }
 }

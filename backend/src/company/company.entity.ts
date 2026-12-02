@@ -3,7 +3,7 @@ import {
   CreateDateColumn,
   Entity,
   Index,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 
@@ -15,8 +15,8 @@ import {
  */
 @Entity('company_info')
 export class Company {
-  @PrimaryColumn({ type: 'varchar', length: 64 })
-  id: string;
+  @PrimaryGeneratedColumn()
+  id: number;
 
   @Column({ type: 'varchar', length: 180 })
   name: string;

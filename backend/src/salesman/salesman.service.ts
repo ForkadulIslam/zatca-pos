@@ -5,7 +5,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import type { Repository } from 'typeorm';
 import { BranchService } from '../branch/branch.service.js';
 import { CompanyService } from '../company/company.service.js';
@@ -22,7 +21,7 @@ export class SalesmanService {
     private readonly branchService: BranchService,
   ) {}
 
-  findAll(filter: { company_id?: string; branch_id?: string } = {}): Promise<Salesman[]> {
+  findAll(filter: { company_id?: number; branch_id?: number } = {}): Promise<Salesman[]> {
     return this.salesmen.find({
       where: {
         ...(filter.company_id ? { company_id: filter.company_id } : {}),
@@ -32,7 +31,7 @@ export class SalesmanService {
     });
   }
 
-  async findOneOrFail(id: string): Promise<Salesman> {
+  async findOneOrFail(id: number): Promise<Salesman> {
     const salesman = await this.salesmen.findOneBy({ id });
     if (!salesman) {
       throw new NotFoundException(`Salesman ${id} was not found`);
@@ -44,15 +43,13 @@ export class SalesmanService {
     await this.assertBranchBelongsToCompany(dto.company_id, dto.branch_id);
 
     try {
-      return await this.salesmen.save(
-        this.salesmen.create({ id: `sm-${randomUUID()}`, ...dto }),
-      );
+      return await this.salesmen.save(this.salesmen.create(dto));
     } catch (error) {
       throw this.translateWriteError(error, dto);
     }
   }
 
-  async update(id: string, changes: UpdateSalesmanDto): Promise<Salesman> {
+  async update(id: number, changes: UpdateSalesmanDto): Promise<Salesman> {
     if (Object.keys(changes).length === 0) {
       return this.findOneOrFail(id);
     }
@@ -78,7 +75,7 @@ export class SalesmanService {
     return this.findOneOrFail(id);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: number): Promise<void> {
     try {
       const result = await this.salesmen.delete({ id });
       if (!result.affected) {
@@ -94,8 +91,8 @@ export class SalesmanService {
   }
 
   private async assertBranchBelongsToCompany(
-    companyId: string,
-    branchId: string,
+    companyId: number,
+    branchId: number,
   ): Promise<void> {
     await this.companyService.findOneOrFail(companyId);
     const branch = await this.branchService.findOneOrFail(branchId);

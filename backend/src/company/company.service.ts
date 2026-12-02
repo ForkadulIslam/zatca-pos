@@ -1,6 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import type { Repository } from 'typeorm';
 import { isDuplicateEntry, isForeignKeyViolation } from '../common/typeorm-errors.js';
 import { Company } from './company.entity.js';
@@ -17,7 +16,7 @@ export class CompanyService {
     return this.companies.find({ order: { name: 'ASC' } });
   }
 
-  async findOneOrFail(id: string): Promise<Company> {
+  async findOneOrFail(id: number): Promise<Company> {
     const company = await this.companies.findOneBy({ id });
     if (!company) {
       throw new NotFoundException(`Company ${id} was not found`);
@@ -27,15 +26,13 @@ export class CompanyService {
 
   async create(dto: CreateCompanyDto): Promise<Company> {
     try {
-      return await this.companies.save(
-        this.companies.create({ id: `comp-${randomUUID()}`, ...dto }),
-      );
+      return await this.companies.save(this.companies.create(dto));
     } catch (error) {
       throw this.translateWriteError(error, dto);
     }
   }
 
-  async update(id: string, changes: UpdateCompanyDto): Promise<Company> {
+  async update(id: number, changes: UpdateCompanyDto): Promise<Company> {
     if (Object.keys(changes).length === 0) {
       return this.findOneOrFail(id);
     }
@@ -53,7 +50,7 @@ export class CompanyService {
     return this.findOneOrFail(id);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: number): Promise<void> {
     try {
       const result = await this.companies.delete({ id });
       if (!result.affected) {

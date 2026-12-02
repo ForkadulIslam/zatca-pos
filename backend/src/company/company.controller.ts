@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import { CompanyService } from './company.service.js';
 import {
   createCompanySchema,
@@ -17,7 +27,7 @@ export class CompanyController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.companyService.findOneOrFail(id);
   }
 
@@ -28,7 +38,7 @@ export class CompanyController {
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param('id', { schema: idSchema }) id: number,
     @Body({ schema: updateCompanySchema }) body: UpdateCompanyDto,
   ) {
     return this.companyService.update(id, body);
@@ -36,7 +46,7 @@ export class CompanyController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
+  remove(@Param('id', { schema: idSchema }) id: number) {
     return this.companyService.remove(id);
   }
 }

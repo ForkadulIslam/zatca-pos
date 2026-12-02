@@ -9,10 +9,13 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import {
   createSalesmanSchema,
+  salesmanQuerySchema,
   updateSalesmanSchema,
   type CreateSalesmanDto,
+  type SalesmanQuery,
   type UpdateSalesmanDto,
 } from './dto/salesman.dto.js';
 import { SalesmanService } from './salesman.service.js';
@@ -22,18 +25,15 @@ export class SalesmanController {
   constructor(private readonly salesmanService: SalesmanService) {}
 
   @Get()
-  findAll(
-    @Query('company_id') companyId?: string,
-    @Query('branch_id') branchId?: string,
-  ) {
+  findAll(@Query({ schema: salesmanQuerySchema }) query: SalesmanQuery) {
     return this.salesmanService.findAll({
-      ...(companyId ? { company_id: companyId } : {}),
-      ...(branchId ? { branch_id: branchId } : {}),
+      ...(query.company_id ? { company_id: query.company_id } : {}),
+      ...(query.branch_id ? { branch_id: query.branch_id } : {}),
     });
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.salesmanService.findOneOrFail(id);
   }
 
@@ -44,7 +44,7 @@ export class SalesmanController {
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param('id', { schema: idSchema }) id: number,
     @Body({ schema: updateSalesmanSchema }) body: UpdateSalesmanDto,
   ) {
     return this.salesmanService.update(id, body);
@@ -52,7 +52,7 @@ export class SalesmanController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
+  remove(@Param('id', { schema: idSchema }) id: number) {
     return this.salesmanService.remove(id);
   }
 }

@@ -1,6 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import type { Repository } from 'typeorm';
 import { CompanyService } from '../company/company.service.js';
 import { isDuplicateEntry } from '../common/typeorm-errors.js';
@@ -15,14 +14,14 @@ export class BranchService {
     private readonly companyService: CompanyService,
   ) {}
 
-  findAll(companyId?: string): Promise<Branch[]> {
+  findAll(companyId?: number): Promise<Branch[]> {
     return this.branches.find({
       where: companyId ? { company_id: companyId } : {},
       order: { name: 'ASC' },
     });
   }
 
-  async findOneOrFail(id: string): Promise<Branch> {
+  async findOneOrFail(id: number): Promise<Branch> {
     const branch = await this.branches.findOneBy({ id });
     if (!branch) {
       throw new NotFoundException(`Branch ${id} was not found`);
@@ -34,15 +33,13 @@ export class BranchService {
     await this.companyService.findOneOrFail(dto.company_id);
 
     try {
-      return await this.branches.save(
-        this.branches.create({ id: `br-${randomUUID()}`, ...dto }),
-      );
+      return await this.branches.save(this.branches.create(dto));
     } catch (error) {
       throw this.translateWriteError(error, dto);
     }
   }
 
-  async update(id: string, changes: UpdateBranchDto): Promise<Branch> {
+  async update(id: number, changes: UpdateBranchDto): Promise<Branch> {
     if (Object.keys(changes).length === 0) {
       return this.findOneOrFail(id);
     }
@@ -63,7 +60,7 @@ export class BranchService {
     return this.findOneOrFail(id);
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: number): Promise<void> {
     // Salesmen of the branch are removed by the ON DELETE CASCADE foreign key.
     const result = await this.branches.delete({ id });
     if (!result.affected) {
