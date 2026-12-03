@@ -123,17 +123,19 @@ function toggleFullscreen() {
         <Maximize2 class="w-4 h-4" />
       </button>
 
-      <!-- Cashier Info -->
-      <div v-if="authStore.currentCashier" class="flex items-center space-x-2.5 rtl:space-x-reverse ps-2.5 border-s border-white/15">
+      <!-- Authenticated User Info -->
+      <div v-if="authStore.user" class="flex items-center space-x-2.5 rtl:space-x-reverse ps-2.5 border-s border-white/15">
         <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500/30 to-teal-500/30 border border-emerald-400/30 flex items-center justify-center text-emerald-200 font-bold text-xs">
           <User class="w-4 h-4" />
         </div>
         <div class="text-xs hidden lg:block text-start">
           <div class="font-bold text-white leading-tight">
-            {{ isRtl ? authStore.currentCashier.name_ar : authStore.currentCashier.name_en }}
+            {{ authStore.user.name }}
           </div>
           <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-            {{ authStore.currentCashier.role }}
+            {{ authStore.user.role === 'company' ? t('companyRole') : t('salesmanRole') }}
+            ·
+            <span class="font-mono">{{ authStore.user.role === 'company' ? authStore.user.login_id : authStore.user.code }}</span>
           </span>
         </div>
 

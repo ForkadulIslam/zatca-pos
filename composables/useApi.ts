@@ -1,27 +1,49 @@
+import { readStoredAuthSession, useAuthStore } from '~/stores/auth'
+
 type Query = Record<string, unknown>
 type Body = Record<string, unknown>
 
 /**
- * Thin wrapper around $fetch that points every call at the NestJS API.
+ * Thin wrapper around $fetch that points every call at the NestJS API and
+ * attaches the Bearer token from the active auth session when present.
  * The base URL is configurable through NUXT_PUBLIC_API_BASE.
  */
 export function useApi() {
   const { public: { apiBase } } = useRuntimeConfig()
 
+  function authHeaders(path: string): Record<string, string> | undefined {
+    if (path.startsWith('/auth/login')) return undefined
+    const token = useAuthStore().accessToken ?? readStoredAuthSession()?.access_token
+    return token ? { Authorization: `Bearer ${token}` } : undefined
+  }
+
+  function request<T>(
+    path: string,
+    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    options: { query?: Query; body?: Body } = {}
+  ): Promise<T> {
+    return $fetch<T>(path, {
+      baseURL: apiBase,
+      method,
+      headers: authHeaders(path),
+      ...options
+    })
+  }
+
   function get<T>(path: string, query?: Query): Promise<T> {
-    return $fetch<T>(path, { baseURL: apiBase, method: 'GET', query })
+    return request<T>(path, 'GET', { query })
   }
 
   function post<T>(path: string, body?: Body): Promise<T> {
-    return $fetch<T>(path, { baseURL: apiBase, method: 'POST', body })
+    return request<T>(path, 'POST', { body })
   }
 
   function patch<T>(path: string, body?: Body): Promise<T> {
-    return $fetch<T>(path, { baseURL: apiBase, method: 'PATCH', body })
+    return request<T>(path, 'PATCH', { body })
   }
 
   function del<T>(path: string): Promise<T> {
-    return $fetch<T>(path, { baseURL: apiBase, method: 'DELETE' })
+    return request<T>(path, 'DELETE')
   }
 
   return { apiBase, get, post, patch, del }

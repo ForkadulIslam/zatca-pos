@@ -291,16 +291,18 @@ function goToPos() {
           <span>{{ t('backToPos') }}</span>
         </NuxtLink>
 
-        <div v-if="authStore.currentCashier" class="flex items-center gap-2.5 px-2 py-1.5">
+        <div v-if="authStore.user" class="flex items-center gap-2.5 px-2 py-1.5">
           <div class="w-8 h-8 shrink-0 rounded-xl bg-gradient-to-br from-emerald-500/30 to-teal-500/30 border border-emerald-400/30 flex items-center justify-center text-emerald-200">
             <User class="w-4 h-4" />
           </div>
           <div class="min-w-0 text-start">
             <p class="text-xs font-bold text-white leading-tight truncate">
-              {{ isRtl ? authStore.currentCashier.name_ar : authStore.currentCashier.name_en }}
+              {{ authStore.user.name }}
             </p>
-            <p class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">
-              {{ authStore.currentCashier.role }}
+            <p class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider truncate">
+              {{ authStore.user.role === 'company' ? t('companyRole') : t('salesmanRole') }}
+              ·
+              <span class="font-mono">{{ authStore.user.role === 'company' ? authStore.user.login_id : authStore.user.code }}</span>
             </p>
           </div>
         </div>

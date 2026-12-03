@@ -173,7 +173,7 @@ async function processPayment() {
     // sends what was rung up.
     const created = await post<ServerInvoice>('/invoices', {
       invoice_type: 'POS',
-      cashier_id: authStore.currentCashier?.id || 'csh-01',
+      cashier_id: authStore.user?.id ? String(authStore.user.id) : 'csh-01',
       items: cartStore.items.map(item => ({
         product_id: item.product.id,
         quantity: item.quantity,
