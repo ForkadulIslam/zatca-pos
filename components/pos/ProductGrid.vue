@@ -69,7 +69,7 @@ function handleProductClick(product: Product) {
 <template>
   <div class="flex flex-col h-full overflow-hidden bg-gradient-to-br from-slate-100 via-slate-100 to-emerald-50/40">
     <!-- Search & Category Filters Bar -->
-    <div class="p-3 sm:p-4 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shrink-0 space-y-3 shadow-sm">
+    <div class="p-2.5 sm:p-4 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shrink-0 space-y-2 sm:space-y-3 shadow-sm">
       <!-- Search Input -->
       <div class="relative flex items-center">
         <Search class="absolute start-3.5 w-4 h-4 text-emerald-600 pointer-events-none" />
@@ -77,7 +77,7 @@ function handleProductClick(product: Product) {
           v-model="productStore.searchQuery"
           type="text"
           :placeholder="t('searchPlaceholder')"
-          class="w-full h-11 ps-10 pe-10 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-emerald-500/15 transition-all placeholder:text-slate-400"
+          class="w-full h-10 sm:h-11 ps-10 pe-10 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-4 focus:ring-emerald-500/15 transition-all placeholder:text-slate-400"
         />
         <button
           v-if="productStore.searchQuery"
@@ -94,7 +94,7 @@ function handleProductClick(product: Product) {
           v-for="cat in productStore.categories"
           :key="cat.id"
           @click="productStore.setCategory(cat.id)"
-          class="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 border"
+          class="flex items-center gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 border"
           :class="productStore.selectedCategory === cat.id
             ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-600 shadow-md shadow-emerald-600/25'
             : 'bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50 hover:text-emerald-800'"
@@ -147,14 +147,14 @@ function handleProductClick(product: Product) {
 
       <div
         v-else-if="productStore.filteredProducts.length > 0"
-        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-20 md:pb-4"
+        class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3 pb-24 md:pb-4"
       >
         <button
           v-for="product in productStore.filteredProducts"
           :key="product.id"
           @click="handleProductClick(product)"
           :disabled="product.stock_quantity <= 0"
-          class="group relative flex flex-col justify-between text-start p-3.5 bg-white rounded-2xl border transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none min-h-[172px] overflow-hidden"
+          class="group relative flex flex-col justify-between text-start p-2.5 sm:p-3.5 bg-white rounded-2xl border transition-all duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none min-h-[156px] sm:min-h-[172px] overflow-hidden"
           :class="getCartQty(product.id) > 0
             ? 'border-emerald-500 ring-2 ring-emerald-500/25 shadow-lg shadow-emerald-500/10'
             : 'border-slate-200/90 hover:border-emerald-400 hover:shadow-lg hover:shadow-slate-900/5 hover:-translate-y-0.5'"
@@ -187,7 +187,7 @@ function handleProductClick(product: Product) {
 
             <div class="flex flex-col items-end gap-0.5" :class="getCartQty(product.id) > 0 ? 'me-7' : ''">
               <span
-                class="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums"
+                class="px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums whitespace-nowrap"
                 :class="product.stock_quantity > 10
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
                   : product.stock_quantity > 0

@@ -197,11 +197,11 @@ onUnmounted(() => {
   <div 
     v-if="isOpen"
     data-scanner-ignore
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+    class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
   >
-    <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh] border border-slate-200">
+    <div class="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95dvh] border border-slate-200">
       <!-- Modal Header -->
-      <div class="px-6 py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between shrink-0">
+      <div class="px-4 sm:px-6 py-3 sm:py-4 bg-gradient-to-r from-slate-950 via-slate-900 to-emerald-950 text-white flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-3 rtl:space-x-reverse">
           <div class="w-9 h-9 rounded-xl bg-brand-500/20 text-brand-400 flex items-center justify-center">
             <Receipt class="w-5 h-5" />
@@ -245,7 +245,16 @@ onUnmounted(() => {
       <!-- Modal Body (Two-Column Layout) -->
       <div v-else class="grid grid-cols-1 md:grid-cols-12 flex-1 overflow-y-auto">
         <!-- Left Column: Payment Methods & Input (7 cols) -->
-        <div class="md:col-span-7 p-6 border-b md:border-b-0 md:border-e border-slate-200 space-y-5">
+        <div class="md:col-span-7 p-4 sm:p-6 border-b md:border-b-0 md:border-e border-slate-200 space-y-5">
+          <!-- Mobile Amount Due Banner (the summary below the numpad is off-screen) -->
+          <div class="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200">
+            <span class="text-xs font-bold text-emerald-950">{{ t('netPayable') }}</span>
+            <span class="text-base font-black text-emerald-700 font-mono tabular-nums whitespace-nowrap">
+              {{ totalPayable.toFixed(2) }}
+              <span class="text-[11px] font-bold text-emerald-600 font-sans">{{ t('sar') }}</span>
+            </span>
+          </div>
+
           <!-- Payment Method Selector Tabs -->
           <div>
             <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
@@ -255,37 +264,37 @@ onUnmounted(() => {
               <!-- Cash -->
               <button
                 @click="selectedMethod = 'cash'"
-                class="flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all"
+                class="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl border-2 transition-all"
                 :class="selectedMethod === 'cash' 
                   ? 'border-brand-600 bg-brand-50/50 text-brand-900 shadow-sm' 
                   : 'border-slate-200 hover:bg-slate-50 text-slate-600'"
               >
                 <Banknote class="w-6 h-6 mb-1" :class="selectedMethod === 'cash' ? 'text-brand-600' : 'text-slate-400'" />
-                <span class="text-xs font-bold">{{ t('cash') }}</span>
+                <span class="text-[11px] sm:text-xs font-bold text-center leading-tight">{{ t('cash') }}</span>
               </button>
 
               <!-- Mada / Card -->
               <button
                 @click="selectedMethod = 'card'"
-                class="flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all"
+                class="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl border-2 transition-all"
                 :class="selectedMethod === 'card' 
                   ? 'border-emerald-600 bg-emerald-50/50 text-emerald-900 shadow-sm' 
                   : 'border-slate-200 hover:bg-slate-50 text-slate-600'"
               >
                 <CreditCard class="w-6 h-6 mb-1" :class="selectedMethod === 'card' ? 'text-emerald-600' : 'text-slate-400'" />
-                <span class="text-xs font-bold">{{ t('card') }}</span>
+                <span class="text-[11px] sm:text-xs font-bold text-center leading-tight">{{ t('card') }}</span>
               </button>
 
               <!-- Split -->
               <button
                 @click="selectedMethod = 'split'"
-                class="flex flex-col items-center justify-center p-3 rounded-xl border-2 transition-all"
+                class="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-xl border-2 transition-all"
                 :class="selectedMethod === 'split' 
                   ? 'border-blue-600 bg-blue-50/50 text-blue-900 shadow-sm' 
                   : 'border-slate-200 hover:bg-slate-50 text-slate-600'"
               >
                 <Split class="w-6 h-6 mb-1" :class="selectedMethod === 'split' ? 'text-blue-600' : 'text-slate-400'" />
-                <span class="text-xs font-bold">{{ t('split') }}</span>
+                <span class="text-[11px] sm:text-xs font-bold text-center leading-tight">{{ t('split') }}</span>
               </button>
             </div>
           </div>
@@ -321,7 +330,7 @@ onUnmounted(() => {
               <div class="text-[11px] font-bold text-slate-400 mb-1.5 uppercase">
                 {{ isRtl ? 'فئات الريال السعودي السريعة' : 'Quick SAR Notes' }}
               </div>
-              <div class="grid grid-cols-6 gap-1.5">
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 <button
                   v-for="note in cashNotes"
                   :key="note"
@@ -396,7 +405,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Right Column: Order Summary & Change Calculation (5 cols) -->
-        <div class="md:col-span-5 bg-slate-50 p-6 flex flex-col justify-between space-y-6">
+        <div class="md:col-span-5 bg-slate-50 p-4 sm:p-6 flex flex-col justify-between space-y-6">
           <div class="space-y-4">
             <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">
               {{ isRtl ? 'ملخص الحساب والضرائب' : 'Order Calculation' }}

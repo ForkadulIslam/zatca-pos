@@ -9,7 +9,7 @@
   }
   
   body {
-    @apply bg-slate-100 text-slate-800 antialiased font-sans overflow-hidden h-screen;
+    @apply bg-slate-100 text-slate-800 antialiased font-sans overflow-hidden h-screen h-dvh;
   }
 
   /* When RTL, prioritize Cairo font */

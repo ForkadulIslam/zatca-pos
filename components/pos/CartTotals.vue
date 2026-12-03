@@ -30,7 +30,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="p-3.5 sm:p-4 bg-gradient-to-b from-slate-50 to-white border-t border-slate-200 shrink-0 space-y-3">
+  <div class="p-3 sm:p-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4 bg-gradient-to-b from-slate-50 to-white border-t border-slate-200 shrink-0 space-y-2.5 sm:space-y-3">
     <!-- Breakdown -->
     <div class="space-y-1.5 text-xs text-slate-600 px-1">
       <div class="flex justify-between items-center">
@@ -55,7 +55,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Grand Total Highlight Card -->
-    <div class="flex justify-between items-center p-3 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50/40 border border-emerald-200/80 shadow-sm">
+    <div class="flex justify-between items-center gap-2 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-emerald-50/40 border border-emerald-200/80 shadow-sm">
       <div>
         <div class="text-xs font-extrabold text-emerald-950 uppercase tracking-wide">
           {{ t('netPayable') }}
@@ -64,7 +64,7 @@ onUnmounted(() => {
           {{ t('vatIncluded') }}
         </div>
       </div>
-      <div class="text-2xl sm:text-3xl font-black text-emerald-700 font-mono tracking-tight tabular-nums">
+      <div class="text-xl sm:text-3xl font-black text-emerald-700 font-mono tracking-tight tabular-nums whitespace-nowrap">
         {{ cartStore.summary.grandTotal.toFixed(2) }}
         <span class="text-xs font-bold text-emerald-600 font-sans">{{ t('sar') }}</span>
       </div>

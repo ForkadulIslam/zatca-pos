@@ -39,11 +39,11 @@ function handleHoldCart() {
 <template>
   <aside class="flex flex-col h-full bg-white border-s border-slate-200 select-none shadow-xl">
     <!-- Top Action Bar & Barcode Scanner -->
-    <div class="p-3 sm:p-3.5 border-b border-slate-200 bg-slate-50/80 space-y-2.5 shrink-0">
+    <div class="p-2.5 sm:p-3.5 border-b border-slate-200 bg-slate-50/80 space-y-2 sm:space-y-2.5 shrink-0">
       <div class="flex items-center gap-2">
         <button
           @click="emit('back-to-products')"
-          class="md:hidden h-11 px-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"
+          class="md:hidden h-10 sm:h-11 px-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"
           :title="isRtl ? 'العودة للأصناف' : 'Back to Products'"
         >
           <component :is="isRtl ? ArrowRight : ArrowLeft" class="w-4 h-4" />
@@ -73,6 +73,7 @@ function handleHoldCart() {
             :disabled="cartStore.items.length === 0"
             class="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg disabled:opacity-40 transition-colors flex items-center gap-1.5"
             :title="t('holdCart')"
+            :aria-label="t('holdCart')"
           >
             <PauseCircle class="w-3.5 h-3.5 text-amber-600" />
             <span class="hidden sm:inline">{{ t('holdCart') }}</span>
@@ -83,6 +84,7 @@ function handleHoldCart() {
             :disabled="cartStore.items.length === 0"
             class="px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-white border border-rose-200 hover:bg-rose-50 rounded-lg disabled:opacity-40 transition-colors flex items-center gap-1.5"
             :title="t('clearCart')"
+            :aria-label="t('clearCart')"
           >
             <Trash2 class="w-3.5 h-3.5" />
             <span class="hidden sm:inline">{{ t('clearCart') }}</span>
@@ -164,7 +166,8 @@ function handleHoldCart() {
           <div class="flex items-center gap-1.5">
             <button
               @click="cartStore.decrement(item.product.id)"
-              class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
+              class="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
+              :aria-label="isRtl ? 'تقليل الكمية' : 'Decrease quantity'"
             >
               <Minus class="w-3.5 h-3.5" />
             </button>
@@ -179,7 +182,8 @@ function handleHoldCart() {
 
             <button
               @click="cartStore.increment(item.product.id)"
-              class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
+              class="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
+              :aria-label="isRtl ? 'زيادة الكمية' : 'Increase quantity'"
             >
               <Plus class="w-3.5 h-3.5" />
             </button>
@@ -189,6 +193,7 @@ function handleHoldCart() {
             @click="cartStore.removeItem(item.product.id)"
             class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
             :title="isRtl ? 'حذف' : 'Remove item'"
+            :aria-label="isRtl ? 'حذف الصنف' : 'Remove item'"
           >
             <Trash2 class="w-4 h-4" />
           </button>

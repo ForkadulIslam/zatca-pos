@@ -76,7 +76,7 @@ function handleNewSale() {
 </script>
 
 <template>
-  <div class="h-screen w-screen flex flex-col overflow-hidden bg-slate-100 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
+  <div class="h-screen h-dvh w-full flex flex-col overflow-hidden bg-slate-100 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
     <!-- Top Navigation & Register Bar -->
     <HeaderNav class="print:hidden" />
 
@@ -105,25 +105,25 @@ function handleNewSale() {
       <!-- Mobile Floating Cart Bar (visible only on < md when viewing catalog) -->
       <div
         v-if="mobileTab === 'catalog'"
-        class="md:hidden fixed bottom-3 inset-x-3 z-30"
+        class="md:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-30"
       >
         <button
           @click="mobileTab = 'cart'"
-          class="w-full h-14 px-4 bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 text-white rounded-2xl shadow-xl border border-white/10 flex items-center justify-between active:scale-[0.99] transition-transform"
+          class="w-full h-14 px-3 sm:px-4 bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 text-white rounded-2xl shadow-xl border border-white/10 flex items-center justify-between gap-2 min-w-0 active:scale-[0.99] transition-transform"
         >
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center">
               <ShoppingCart class="w-4 h-4 text-white" />
             </div>
-            <div class="text-start">
-              <div class="text-xs font-bold">{{ t('cartTitle') }}</div>
-              <div class="text-[11px] text-slate-300 tabular-nums">
+            <div class="text-start min-w-0">
+              <div class="text-xs font-bold truncate">{{ t('cartTitle') }}</div>
+              <div class="text-[11px] text-slate-300 tabular-nums truncate">
                 {{ cartStore.summary.itemCount }} {{ t('items') }}
               </div>
             </div>
           </div>
 
-          <div class="text-end font-mono font-black text-base text-brand-400 tabular-nums">
+          <div class="text-end font-mono font-black text-base text-brand-400 tabular-nums shrink-0">
             {{ cartStore.summary.grandTotal.toFixed(2) }}
             <span class="text-xs font-sans text-slate-300">{{ t('sar') }}</span>
           </div>
@@ -142,7 +142,7 @@ function handleNewSale() {
     >
       <div
         v-if="scanFeedback"
-        class="fixed top-4 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-xl"
+        class="fixed top-16 sm:top-4 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white shadow-xl"
         :class="scanFeedback.type === 'success' ? 'bg-emerald-600' : 'bg-rose-600'"
       >
         <CheckCircle2 v-if="scanFeedback.type === 'success'" class="w-4 h-4 shrink-0" />

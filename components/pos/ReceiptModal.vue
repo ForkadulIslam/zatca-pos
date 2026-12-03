@@ -74,9 +74,9 @@ onUnmounted(() => {
   <div
     v-if="isOpen && invoice"
     data-scanner-ignore
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fade-in print:static print:block print:p-0 print:bg-white print:backdrop-blur-none"
+    class="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 bg-slate-900/60 backdrop-blur-sm animate-fade-in print:static print:block print:p-0 print:bg-white print:backdrop-blur-none"
   >
-    <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh] border border-slate-200 print:static print:block print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
+    <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95dvh] border border-slate-200 print:static print:block print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
       <!-- Success Header (hidden on print) -->
       <div class="bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 flex items-center justify-between shrink-0 print:hidden">
         <div class="flex items-center space-x-2 rtl:space-x-reverse">
@@ -215,10 +215,10 @@ onUnmounted(() => {
       </div>
 
       <!-- Action Buttons (hidden on print) -->
-      <div class="p-4 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0 print:hidden">
+      <div class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center justify-between gap-2 sm:gap-3 shrink-0 print:hidden">
         <button
           @click="triggerPrint"
-          class="flex-1 h-12 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-sm transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse shadow-md"
+          class="flex-1 h-12 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse shadow-md"
         >
           <Printer class="w-4 h-4" />
           <span>{{ t('printReceipt') }}</span>
@@ -226,7 +226,7 @@ onUnmounted(() => {
 
         <button
           @click="emit('new-sale')"
-          class="flex-1 h-12 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl font-bold text-sm transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse shadow-md shadow-emerald-600/20"
+          class="flex-1 h-12 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse shadow-md shadow-emerald-600/20"
         >
           <PlusCircle class="w-4 h-4" />
           <span>{{ t('newSale') }}</span>
