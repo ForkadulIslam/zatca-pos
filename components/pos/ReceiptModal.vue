@@ -33,7 +33,7 @@ watch([() => props.isOpen, () => props.invoice], async ([open, inv]) => {
   if (open && inv) {
     await nextTick()
     if (qrCanvasRef.value) {
-      const qrData = `Seller: Al-Reda Grocery\nVAT: ${inv.vat_number}\nDate: ${inv.created_at}\nTotal: ${inv.grand_total.toFixed(2)} SAR\nVAT: ${inv.tax_amount.toFixed(2)} SAR\nInvoice: ${inv.invoice_number}`
+      const qrData = inv.qr_code_data || `Seller: Al-Reda Grocery\nVAT: ${inv.vat_number}\nDate: ${inv.created_at}\nTotal: ${inv.grand_total.toFixed(2)} SAR\nVAT: ${inv.tax_amount.toFixed(2)} SAR\nInvoice: ${inv.invoice_number}`
 
       QRCode.toCanvas(qrCanvasRef.value, qrData, {
         width: 140,

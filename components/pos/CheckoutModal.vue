@@ -10,13 +10,14 @@ import {
   Receipt,
   Calculator,
   CornerDownLeft,
-  AlertCircle
+  AlertCircle,
+  UserRound
 } from 'lucide-vue-next'
 import { useCartStore } from '~/stores/cart'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
-import { useApi, apiErrorMessage } from '~/composables/useApi'
-import type { PaymentMethod, Invoice, PaymentDetails, ServerInvoice } from '~/types/order'
+import { toReceiptInvoice, useCheckout } from '~/composables/useCheckout'
+import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
 
 const props = defineProps<{
   isOpen: boolean
@@ -30,11 +31,17 @@ const emit = defineEmits<{
 const cartStore = useCartStore()
 const authStore = useAuthStore()
 const { t, isRtl } = useLanguage()
-const { post } = useApi()
+const {
+  tenancyStore,
+  selectedSalesmanId,
+  companySalesmen,
+  resolvedSalesmanId,
+  isSubmitting,
+  submitError,
+  ensureSalesmenLoaded,
+  submitInvoice
+} = useCheckout()
 
-/** Set while the sale is being written to the API. */
-const isSubmitting = ref(false)
-const submitError = ref<string | null>(null)
 /** Shown briefly after a successful invoice submission. */
 const isSuccess = ref(false)
 const successMessage = ref<string>('')
@@ -118,36 +125,6 @@ function handleNumpad(val: string) {
   target.value = target.value + val
 }
 
-/** Receipt view of the invoice the API just created. */
-function toReceiptInvoice(row: ServerInvoice): Invoice {
-  return {
-    id: row.id,
-    invoice_number: row.invoice_number,
-    invoice_type: row.invoice_type,
-    created_at: row.created_at,
-    cashier_name: isRtl.value ? row.cashier_name_ar : row.cashier_name_en,
-    cashier_id: row.cashier_id,
-    branch_name_en: row.branch_name_en,
-    branch_name_ar: row.branch_name_ar,
-    vat_number: row.vat_number,
-    customer_id: row.customer_id,
-    customer_name: row.customer_name,
-    items: row.items.map(line => ({
-      id: line.product.id,
-      product: line.product,
-      quantity: line.quantity,
-      unit_price: line.unit_price,
-      discount_amount: line.discount_amount
-    })),
-    subtotal: row.subtotal,
-    tax_amount: row.tax_amount,
-    discount_amount: row.discount_amount,
-    grand_total: row.grand_total,
-    payment: row.payment,
-    qr_code_data: row.qr_code_data
-  }
-}
-
 async function processPayment() {
   if (!isPaymentValid.value || isSubmitting.value || isSuccess.value) return
 
@@ -165,37 +142,17 @@ async function processPayment() {
     paymentDetails.card_ref = cardAuthRef.value
   }
 
-  isSubmitting.value = true
-  submitError.value = null
+  const created = await submitInvoice(paymentDetails)
+  if (!created) return
 
-  try {
-    // Totals, VAT and stock are all resolved server-side; the screen only
-    // sends what was rung up.
-    const created = await post<ServerInvoice>('/invoices', {
-      invoice_type: 'POS',
-      cashier_id: authStore.user?.id ? String(authStore.user.id) : 'csh-01',
-      items: cartStore.items.map(item => ({
-        product_id: item.product.id,
-        quantity: item.quantity,
-        discount_amount: item.discount_amount
-      })),
-      order_discount_amount: cartStore.cartDiscount,
-      payment: paymentDetails
-    })
+  isSuccess.value = true
+  successMessage.value = isRtl.value
+    ? `تم حفظ الفاتورة ${created.invoice_number} بنجاح`
+    : `Invoice ${created.invoice_number} saved successfully`
 
-    isSuccess.value = true
-    successMessage.value = isRtl.value
-      ? `تم حفظ الفاتورة ${created.invoice_number} بنجاح`
-      : `Invoice ${created.invoice_number} saved successfully`
-
-    // Briefly surface the success state before handing off to the receipt.
-    await new Promise(resolve => setTimeout(resolve, 1200))
-    emit('complete', toReceiptInvoice(created))
-  } catch (error) {
-    submitError.value = apiErrorMessage(error)
-  } finally {
-    isSubmitting.value = false
-  }
+  // Briefly surface the success state before handing off to the receipt.
+  await new Promise(resolve => setTimeout(resolve, 1200))
+  emit('complete', toReceiptInvoice(created, isRtl.value))
 }
 
 // Reset state when opening
@@ -209,6 +166,7 @@ watch(() => props.isOpen, (open) => {
     isSuccess.value = false
     successMessage.value = ''
     cardAuthRef.value = 'MADA-' + Math.floor(100000 + Math.random() * 900000)
+    ensureSalesmenLoaded()
   }
 })
 
@@ -216,9 +174,11 @@ watch(() => props.isOpen, (open) => {
 function handleModalKeydown(e: KeyboardEvent) {
   if (!props.isOpen) return
   if (e.key === 'Escape') {
-    emit('close')
+    if (!isSubmitting.value && !isSuccess.value) {
+      emit('close')
+    }
   } else if (e.key === 'Enter') {
-    if (isPaymentValid.value && !isSubmitting.value && !isSuccess.value) {
+    if (isPaymentValid.value && resolvedSalesmanId.value && !isSubmitting.value && !isSuccess.value) {
       void processPayment()
     }
   }
@@ -256,7 +216,7 @@ onUnmounted(() => {
 
         <button
           @click="emit('close')"
-          :disabled="isSuccess"
+          :disabled="isSubmitting || isSuccess"
           class="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <X class="w-5 h-5" />
@@ -485,6 +445,42 @@ onUnmounted(() => {
                   : (isRtl ? 'المبلغ المستلم أقل من قيمة الفاتورة' : 'Tendered amount is insufficient') }}
               </p>
             </div>
+            <!-- Salesman Attribution -->
+            <div v-if="authStore.isCompany" class="pt-2 space-y-1.5">
+              <label for="checkout-salesman" class="block text-xs font-bold text-slate-600">
+                {{ t('salesmanRole') }}
+              </label>
+              <select
+                id="checkout-salesman"
+                v-model.number="selectedSalesmanId"
+                :disabled="tenancyStore.isLoading || companySalesmen.length === 0 || isSubmitting"
+                class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-brand-500 disabled:opacity-60"
+              >
+                <option :value="null" disabled>
+                  {{ tenancyStore.isLoading ? '...' : t('salesmanRequired') }}
+                </option>
+                <option v-for="salesman in companySalesmen" :key="salesman.id" :value="salesman.id">
+                  {{ salesman.code }} — {{ salesman.name }}
+                </option>
+              </select>
+              <p v-if="!tenancyStore.isLoading && companySalesmen.length === 0" class="text-[11px] font-semibold text-amber-700">
+                {{ t('noSalesmenForCheckout') }}
+              </p>
+            </div>
+
+            <div
+              v-else-if="authStore.user?.role === 'salesman'"
+              class="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs"
+            >
+              <span class="flex items-center gap-1.5 text-slate-500 font-semibold">
+                <UserRound class="w-3.5 h-3.5 text-brand-600" />
+                <span>{{ t('salesmanRole') }}</span>
+              </span>
+              <span class="font-bold text-slate-800 truncate">
+                {{ authStore.user.name }}
+                <span class="font-mono text-[11px] text-slate-400">({{ authStore.user.code }})</span>
+              </span>
+            </div>
           </div>
 
           <!-- Bottom Action Buttons -->
@@ -499,7 +495,7 @@ onUnmounted(() => {
 
             <button
               @click="processPayment"
-              :disabled="!isPaymentValid || isSubmitting"
+              :disabled="!isPaymentValid || !resolvedSalesmanId || isSubmitting"
               class="w-full h-14 bg-gradient-to-r from-brand-600 to-brand-700 hover:from-brand-500 hover:to-brand-600 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
             >
               <Receipt class="w-5 h-5" />
@@ -509,7 +505,8 @@ onUnmounted(() => {
 
             <button
               @click="emit('close')"
-              class="w-full h-10 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 rounded-xl transition-colors"
+              :disabled="isSubmitting || isSuccess"
+              class="w-full h-10 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-200/50 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {{ t('cancel') }} (Esc)
             </button>

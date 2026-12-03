@@ -8,24 +8,41 @@ import {
   Split, 
   Receipt,
   CornerDownLeft,
-  Check
+  Check,
+  AlertCircle,
+  UserRound
 } from 'lucide-vue-next'
 import { useCartStore } from '~/stores/cart'
 import { useAuthStore } from '~/stores/auth'
+import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
+import { toReceiptInvoice, useCheckout } from '~/composables/useCheckout'
 import HeaderNav from '~/components/HeaderNav.vue'
 import ReceiptModal from '~/components/pos/ReceiptModal.vue'
 import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
 
 const cartStore = useCartStore()
 const authStore = useAuthStore()
+const productStore = useProductStore()
 const { t, isRtl } = useLanguage()
+const {
+  tenancyStore,
+  selectedSalesmanId,
+  companySalesmen,
+  resolvedSalesmanId,
+  isSubmitting,
+  submitError,
+  ensureSalesmenLoaded,
+  submitInvoice
+} = useCheckout()
 
 onMounted(() => {
   if (!authStore.isAuthenticated) {
     navigateTo('/login')
   } else if (cartStore.items.length === 0) {
     navigateTo('/')
+  } else {
+    ensureSalesmenLoaded()
   }
 })
 
@@ -105,8 +122,8 @@ function handleNumpad(val: string) {
 const completedInvoice = ref<Invoice | null>(null)
 const isReceiptOpen = ref(false)
 
-function processPayment() {
-  if (!isPaymentValid.value) return
+async function processPayment() {
+  if (!isPaymentValid.value || isSubmitting.value) return
 
   const paymentDetails: PaymentDetails = {
     method: selectedMethod.value
@@ -114,9 +131,7 @@ function processPayment() {
 
   if (selectedMethod.value === 'cash') {
     paymentDetails.cash_tendered = numericTendered.value
-    paymentDetails.cash_change = changeDue.value
   } else if (selectedMethod.value === 'card') {
-    paymentDetails.card_amount = totalPayable.value
     paymentDetails.card_ref = cardAuthRef.value
   } else if (selectedMethod.value === 'split') {
     paymentDetails.cash_amount = parseFloat(splitCashPart.value) || 0
@@ -124,27 +139,12 @@ function processPayment() {
     paymentDetails.card_ref = cardAuthRef.value
   }
 
-  const invoiceNumber = 'INV-' + new Date().getFullYear() + '-' + Math.floor(100000 + Math.random() * 900000)
+  const created = await submitInvoice(paymentDetails)
+  if (!created) return
 
-  completedInvoice.value = {
-    id: 'inv_' + Date.now(),
-    invoice_number: invoiceNumber,
-    invoice_type: 'POS',
-    created_at: new Date().toISOString(),
-    cashier_name: authStore.user?.name || 'الكاشير',
-    cashier_id: authStore.user?.id ? String(authStore.user.id) : 'csh-01',
-    branch_name_en: 'Sulaimaniyah Branch',
-    branch_name_ar: 'فرع السليمانية',
-    vat_number: '300078912300003',
-    items: JSON.parse(JSON.stringify(cartStore.items)),
-    subtotal: cartStore.summary.subtotal,
-    tax_amount: cartStore.summary.taxAmount,
-    discount_amount: cartStore.summary.discountTotal,
-    grand_total: cartStore.summary.grandTotal,
-    payment: paymentDetails
-  }
-
+  completedInvoice.value = toReceiptInvoice(created, isRtl.value)
   isReceiptOpen.value = true
+  void productStore.refreshCatalog()
 }
 
 function handleNewSale() {
@@ -317,17 +317,63 @@ function handleNewSale() {
                   <span class="text-sm font-bold">{{ t('sar') }}</span>
                 </div>
               </div>
+              <!-- Salesman Attribution -->
+              <div v-if="authStore.isCompany" class="pt-2 space-y-1.5">
+                <label for="page-checkout-salesman" class="block text-xs font-bold text-slate-600">
+                  {{ t('salesmanRole') }}
+                </label>
+                <select
+                  id="page-checkout-salesman"
+                  v-model.number="selectedSalesmanId"
+                  :disabled="tenancyStore.isLoading || companySalesmen.length === 0 || isSubmitting"
+                  class="w-full h-10 px-3 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-brand-500 disabled:opacity-60"
+                >
+                  <option :value="null" disabled>
+                    {{ tenancyStore.isLoading ? '...' : t('salesmanRequired') }}
+                  </option>
+                  <option v-for="salesman in companySalesmen" :key="salesman.id" :value="salesman.id">
+                    {{ salesman.code }} — {{ salesman.name }}
+                  </option>
+                </select>
+                <p v-if="!tenancyStore.isLoading && companySalesmen.length === 0" class="text-[11px] font-semibold text-amber-700">
+                  {{ t('noSalesmenForCheckout') }}
+                </p>
+              </div>
+
+              <div
+                v-else-if="authStore.user?.role === 'salesman'"
+                class="flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs"
+              >
+                <span class="flex items-center gap-1.5 text-slate-500 font-semibold">
+                  <UserRound class="w-3.5 h-3.5 text-brand-600" />
+                  <span>{{ t('salesmanRole') }}</span>
+                </span>
+                <span class="font-bold text-slate-800 truncate">
+                  {{ authStore.user.name }}
+                  <span class="font-mono text-[11px] text-slate-400">({{ authStore.user.code }})</span>
+                </span>
+              </div>
             </div>
 
             <!-- Action -->
-            <button
-              @click="processPayment"
-              :disabled="!isPaymentValid"
-              class="w-full h-14 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 text-white rounded-xl font-black text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
-            >
-              <Receipt class="w-5 h-5" />
-              <span>{{ t('completeSale') }}</span>
-            </button>
+            <div class="space-y-2">
+              <div
+                v-if="submitError"
+                class="flex items-start gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+              >
+                <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{{ submitError }}</span>
+              </div>
+
+              <button
+                @click="processPayment"
+                :disabled="!isPaymentValid || !resolvedSalesmanId || isSubmitting"
+                class="w-full h-14 bg-brand-600 hover:bg-brand-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
+              >
+                <Receipt class="w-5 h-5" />
+                <span>{{ isSubmitting ? (isRtl ? 'جارٍ حفظ الفاتورة...' : 'Saving invoice...') : t('completeSale') }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
