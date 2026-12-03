@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Package
 } from 'lucide-vue-next'
-import { useProductStore } from '~/stores/products'
+import { ALL_CATEGORY_ID, useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import CategoryFormModal from '~/components/admin/CategoryFormModal.vue'
 import type { Category, CategoryInput } from '~/types/product'
@@ -31,10 +31,10 @@ onMounted(() => {
   void store.fetchCatalog()
 })
 
-// `cat-all` is synthesized by the API for the POS filter and is not editable.
-const categories = computed(() => store.categories.filter(c => c.id !== 'cat-all'))
+// The synthetic "All Items" category is provided by the API and is not editable.
+const categories = computed(() => store.categories.filter(c => c.id !== ALL_CATEGORY_ID))
 
-function productCount(categoryId: string): number {
+function productCount(categoryId: number): number {
   return store.products.filter(p => p.category_id === categoryId).length
 }
 

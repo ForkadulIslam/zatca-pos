@@ -14,7 +14,7 @@ import {
   Barcode,
   AlertTriangle
 } from 'lucide-vue-next'
-import { useProductStore } from '~/stores/products'
+import { ALL_CATEGORY_ID, useProductStore } from '~/stores/products'
 import { useCartStore } from '~/stores/cart'
 import { useLanguage } from '~/composables/useLanguage'
 import type { Product } from '~/types/product'
@@ -33,30 +33,35 @@ const categoryIconMap: Record<string, any> = {
   Sparkles
 }
 
-const categoryIconByCatId: Record<string, any> = {
-  'cat-dairy': Milk,
-  'cat-beverages': Coffee,
-  'cat-pantry': Utensils,
-  'cat-snacks': Cookie,
-  'cat-produce': Apple,
-  'cat-household': Sparkles
+const categoryAccentByIcon: Record<string, string> = {
+  Milk: 'from-sky-500 to-blue-600',
+  Coffee: 'from-cyan-500 to-teal-600',
+  Utensils: 'from-amber-500 to-orange-600',
+  Cookie: 'from-rose-500 to-pink-600',
+  Apple: 'from-emerald-500 to-green-600',
+  Sparkles: 'from-indigo-500 to-violet-600'
 }
 
-const categoryAccentByCatId: Record<string, string> = {
-  'cat-dairy': 'from-sky-500 to-blue-600',
-  'cat-beverages': 'from-cyan-500 to-teal-600',
-  'cat-pantry': 'from-amber-500 to-orange-600',
-  'cat-snacks': 'from-rose-500 to-pink-600',
-  'cat-produce': 'from-emerald-500 to-green-600',
-  'cat-household': 'from-indigo-500 to-violet-600'
+function productCategory(categoryId: number) {
+  return productStore.categories.find(c => c.id === categoryId)
 }
 
-function getCartQty(productId: string): number {
+function getProductIcon(categoryId: number) {
+  const iconName = productCategory(categoryId)?.icon || ''
+  return categoryIconMap[iconName] || Package
+}
+
+function getProductAccent(categoryId: number): string {
+  const iconName = productCategory(categoryId)?.icon || ''
+  return categoryAccentByIcon[iconName] || 'from-emerald-500 to-teal-500'
+}
+
+function getCartQty(productId: number): number {
   return cartStore.items.find(i => i.product.id === productId)?.quantity ?? 0
 }
 
-function getCategoryCount(catId: string): number {
-  if (catId === 'cat-all') return productStore.products.length
+function getCategoryCount(catId: number): number {
+  if (catId === ALL_CATEGORY_ID) return productStore.products.length
   return productStore.products.filter(p => p.category_id === catId).length
 }
 
@@ -162,7 +167,7 @@ function handleProductClick(product: Product) {
           <!-- Top Subtle Category Accent Bar -->
           <div
             class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r opacity-80 group-hover:opacity-100 transition-opacity"
-            :class="categoryAccentByCatId[product.category_id] || 'from-emerald-500 to-teal-500'"
+            :class="getProductAccent(product.category_id)"
           ></div>
 
           <!-- Active Cart Quantity Badge -->
@@ -180,7 +185,7 @@ function handleProductClick(product: Product) {
               :class="product.color || 'bg-slate-50 text-slate-600 border-slate-200'"
             >
               <component
-                :is="categoryIconByCatId[product.category_id] || Package"
+                :is="getProductIcon(product.category_id)"
                 class="w-5 h-5"
               />
             </div>

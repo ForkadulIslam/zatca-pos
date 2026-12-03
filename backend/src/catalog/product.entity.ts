@@ -1,4 +1,4 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import type { Product as ProductRecord, ProductUnit } from './catalog.types.js';
 import { Category } from './category.entity.js';
 
@@ -11,8 +11,8 @@ const toNumber = {
 /** A sellable product. Column names match the API's snake_case payloads. */
 @Entity('products')
 export class Product implements ProductRecord {
-  @PrimaryColumn({ type: 'varchar', length: 64 })
-  id: string;
+  @PrimaryGeneratedColumn()
+  id: number;
 
   @Column({ type: 'varchar', length: 180 })
   name_en: string;
@@ -28,8 +28,8 @@ export class Product implements ProductRecord {
   @Column({ type: 'varchar', length: 64 })
   sku: string;
 
-  @Column({ type: 'varchar', length: 64 })
-  category_id: string;
+  @Column({ type: 'int' })
+  category_id: number;
 
   @ManyToOne(() => Category, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'category_id' })

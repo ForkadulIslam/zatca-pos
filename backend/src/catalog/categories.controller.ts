@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import { CatalogService } from './catalog.service.js';
 import {
   createCategorySchema,
@@ -32,7 +33,7 @@ export class CategoriesController {
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param('id', { schema: idSchema }) id: number,
     @Body({ schema: updateCategorySchema }) body: UpdateCategoryDto,
   ) {
     return this.catalogService.updateCategory(id, body);
@@ -40,7 +41,7 @@ export class CategoriesController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
+  remove(@Param('id', { schema: idSchema }) id: number) {
     return this.catalogService.deleteCategory(id);
   }
 }

@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import { createInvoiceSchema, type CreateInvoiceDto } from './dto/create-invoice.dto.js';
 import { InvoicesService } from './invoices.service.js';
 
@@ -12,7 +13,7 @@ export class InvoicesController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.invoicesService.findOne(id);
   }
 

@@ -10,7 +10,7 @@ import {
   Barcode,
   RefreshCw
 } from 'lucide-vue-next'
-import { useProductStore } from '~/stores/products'
+import { ALL_CATEGORY_ID, useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import ProductFormModal from '~/components/admin/ProductFormModal.vue'
 import type { Product, ProductInput } from '~/types/product'
@@ -23,7 +23,7 @@ const route = useRoute()
 const router = useRouter()
 
 const search = ref('')
-const categoryFilter = ref('')
+const categoryFilter = ref<number | ''>('')
 const modalOpen = ref(false)
 const editing = ref<Product | null>(null)
 const submitting = ref(false)
@@ -36,8 +36,8 @@ onMounted(() => {
 
 const filtered = computed(() => {
   let rows = store.products
-  if (categoryFilter.value) {
-    rows = rows.filter(p => p.category_id === categoryFilter.value)
+  if (categoryFilter.value !== '') {
+    rows = rows.filter(p => p.category_id === Number(categoryFilter.value))
   }
   const q = search.value.trim().toLowerCase()
   if (q) {
@@ -51,10 +51,10 @@ const filtered = computed(() => {
   return rows
 })
 
-// `cat-all` is synthesized by the API and cannot hold products.
-const filterCategories = computed(() => store.categories.filter(c => c.id !== 'cat-all'))
+// The synthetic "All Items" category is provided by the API and cannot hold products.
+const filterCategories = computed(() => store.categories.filter(c => c.id !== ALL_CATEGORY_ID))
 
-function categoryName(categoryId: string): string {
+function categoryName(categoryId: number): string {
   const cat = store.categories.find(c => c.id === categoryId)
   if (!cat) return '—'
   return isRtl ? cat.name_ar : cat.name_en

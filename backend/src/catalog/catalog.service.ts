@@ -6,7 +6,6 @@ import {
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Repository, type EntityManager } from 'typeorm';
@@ -19,13 +18,24 @@ import { Product } from './product.entity.js';
 
 const DATA_DIR = join(import.meta.dirname, '..', '..', 'data');
 
+/** The bundled seed files use readable slugs; MySQL assigns the numeric ids. */
+type SeedCategory = Omit<CategoryRecord, 'id'> & { id: string };
+type SeedProduct = Omit<ProductRecord, 'id' | 'category_id'> & {
+  id: string;
+  category_id: string;
+};
+
 /** The POS grid always shows a virtual "all" tab; it is not a stored category. */
+const ALL_CATEGORY_ID = 0;
 const ALL_CATEGORY: CategoryRecord = {
-  id: 'cat-all',
+  id: ALL_CATEGORY_ID,
   name_en: 'All Items',
   name_ar: 'جميع الأصناف',
   icon: 'LayoutGrid',
 };
+
+/** Slug of the virtual "all" tab in `data/categories.json`; never seeded. */
+const ALL_CATEGORY_SEED_ID = 'cat-all';
 
 function readSeedFile<T>(fileName: string): T {
   return JSON.parse(readFileSync(join(DATA_DIR, fileName), 'utf8')) as T;
@@ -53,25 +63,50 @@ export class CatalogService implements OnApplicationBootstrap {
     private readonly products: Repository<Product>,
   ) {}
 
-  /** First run against an empty database loads the bundled demo catalog. */
+  /**
+   * First run against an empty database loads the bundled demo catalog. Seed
+   * slugs are mapped to the numeric ids MySQL assigns so products can point at
+   * their category even when only the categories were seeded earlier.
+   */
   async onApplicationBootstrap(): Promise<void> {
-    if ((await this.categories.count()) === 0) {
-      const seedCategories = readSeedFile<CategoryRecord[]>('categories.json').filter(
-        (category) => category.id !== ALL_CATEGORY.id,
-      );
-      await this.categories.insert(
-        seedCategories.map((category) => ({ ...category, icon: category.icon ?? null })),
-      );
+    const seedCategories = readSeedFile<SeedCategory[]>('categories.json').filter(
+      (category) => category.id !== ALL_CATEGORY_SEED_ID,
+    );
+    const categoryIds = new Map<string, number>();
+    const categoriesEmpty = (await this.categories.count()) === 0;
+    const productsEmpty = (await this.products.count()) === 0;
+
+    if (categoriesEmpty) {
+      for (const { id, ...fields } of seedCategories) {
+        const saved = await this.categories.save(
+          this.categories.create({ ...fields, icon: fields.icon ?? null }),
+        );
+        categoryIds.set(id, saved.id);
+      }
+    } else if (productsEmpty) {
+      const stored = await this.categories.find();
+      for (const seed of seedCategories) {
+        const match = stored.find((category) => category.name_en === seed.name_en);
+        if (match) categoryIds.set(seed.id, match.id);
+      }
     }
 
-    if ((await this.products.count()) === 0) {
-      const seedProducts = readSeedFile<ProductRecord[]>('products.json');
-      await this.products.insert(
-        seedProducts.map((product) => ({
-          ...product,
-          image: product.image ?? null,
-          color: product.color ?? null,
-        })),
+    if (!productsEmpty) return;
+
+    for (const { id, category_id: seedCategoryId, ...fields } of readSeedFile<
+      SeedProduct[]
+    >('products.json')) {
+      const categoryId = categoryIds.get(seedCategoryId);
+      if (categoryId === undefined) {
+        throw new Error(`Seed product ${id} references unknown category ${seedCategoryId}`);
+      }
+      await this.products.save(
+        this.products.create({
+          ...fields,
+          category_id: categoryId,
+          image: fields.image ?? null,
+          color: fields.color ?? null,
+        }),
       );
     }
   }
@@ -84,7 +119,7 @@ export class CatalogService implements OnApplicationBootstrap {
   async findProducts({ category_id, q }: ProductQuery = {}): Promise<Product[]> {
     const query = this.products.createQueryBuilder('product');
 
-    if (category_id && category_id !== ALL_CATEGORY.id) {
+    if (category_id && category_id !== ALL_CATEGORY_ID) {
       query.andWhere('product.category_id = :category_id', { category_id });
     }
 
@@ -100,7 +135,7 @@ export class CatalogService implements OnApplicationBootstrap {
   }
 
   /** `manager` lets a caller read inside its own transaction (invoice checkout). */
-  async findByIdOrFail(id: string, manager?: EntityManager): Promise<Product> {
+  async findByIdOrFail(id: number, manager?: EntityManager): Promise<Product> {
     const repository = manager ? manager.getRepository(Product) : this.products;
     const product = await repository.findOneBy({ id });
     if (!product) {
@@ -126,7 +161,6 @@ export class CatalogService implements OnApplicationBootstrap {
 
   async createProduct(dto: CreateProductDto): Promise<Product> {
     const product = this.products.create({
-      id: `prod-${randomUUID()}`,
       name_en: dto.name_en,
       name_ar: dto.name_ar,
       barcode: dto.barcode,
@@ -148,7 +182,7 @@ export class CatalogService implements OnApplicationBootstrap {
     }
   }
 
-  async updateProduct(id: string, changes: UpdateProductDto): Promise<Product> {
+  async updateProduct(id: number, changes: UpdateProductDto): Promise<Product> {
     if (Object.keys(changes).length === 0) {
       return this.findByIdOrFail(id);
     }
@@ -166,7 +200,7 @@ export class CatalogService implements OnApplicationBootstrap {
     return this.findByIdOrFail(id);
   }
 
-  async deleteProduct(id: string): Promise<void> {
+  async deleteProduct(id: number): Promise<void> {
     const result = await this.products.delete({ id });
     if (!result.affected) {
       throw new NotFoundException(`Product ${id} was not found`);
@@ -176,7 +210,6 @@ export class CatalogService implements OnApplicationBootstrap {
   async createCategory(dto: CreateCategoryDto): Promise<Category> {
     return this.categories.save(
       this.categories.create({
-        id: `cat-${randomUUID()}`,
         name_en: dto.name_en,
         name_ar: dto.name_ar,
         icon: dto.icon ?? null,
@@ -184,13 +217,13 @@ export class CatalogService implements OnApplicationBootstrap {
     );
   }
 
-  async updateCategory(id: string, changes: UpdateCategoryDto): Promise<Category> {
+  async updateCategory(id: number, changes: UpdateCategoryDto): Promise<Category> {
     const category = await this.findCategoryOrFail(id);
     Object.assign(category, changes);
     return this.categories.save(category);
   }
 
-  async deleteCategory(id: string): Promise<void> {
+  async deleteCategory(id: number): Promise<void> {
     try {
       const result = await this.categories.delete({ id });
       if (!result.affected) {
@@ -207,7 +240,7 @@ export class CatalogService implements OnApplicationBootstrap {
 
   /** Fails fast when a sale asks for more units than are on hand. */
   async assertStockAvailable(
-    productId: string,
+    productId: number,
     quantity: number,
     manager?: EntityManager,
   ): Promise<void> {
@@ -224,7 +257,7 @@ export class CatalogService implements OnApplicationBootstrap {
    * part of the UPDATE so two concurrent sales cannot oversell the last unit.
    */
   async decreaseStock(
-    productId: string,
+    productId: number,
     quantity: number,
     manager?: EntityManager,
   ): Promise<void> {
@@ -242,7 +275,7 @@ export class CatalogService implements OnApplicationBootstrap {
     }
   }
 
-  private async findCategoryOrFail(id: string): Promise<Category> {
+  private async findCategoryOrFail(id: number): Promise<Category> {
     const category = await this.categories.findOneBy({ id });
     if (!category) {
       throw new NotFoundException(`Category ${id} was not found`);
@@ -254,7 +287,7 @@ export class CatalogService implements OnApplicationBootstrap {
     error: unknown,
     barcode?: string,
     sku?: string,
-    categoryId?: string,
+    categoryId?: number,
   ): Error {
     if (isDuplicateEntry(error)) {
       return new ConflictException(

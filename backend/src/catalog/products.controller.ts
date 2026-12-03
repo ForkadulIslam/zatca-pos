@@ -9,6 +9,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { idSchema } from '../common/validation.js';
 import { CatalogService } from './catalog.service.js';
 import {
   createProductSchema,
@@ -33,7 +34,7 @@ export class ProductsController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.catalogService.findByIdOrFail(id);
   }
 
@@ -44,7 +45,7 @@ export class ProductsController {
 
   @Patch(':id')
   update(
-    @Param('id') id: string,
+    @Param('id', { schema: idSchema }) id: number,
     @Body({ schema: updateProductSchema }) body: UpdateProductDto,
   ) {
     return this.catalogService.updateProduct(id, body);
@@ -52,7 +53,7 @@ export class ProductsController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@Param('id') id: string) {
+  remove(@Param('id', { schema: idSchema }) id: number) {
     return this.catalogService.deleteProduct(id);
   }
 }

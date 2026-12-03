@@ -26,7 +26,7 @@ function emptyForm(): ProductInput {
     name_ar: '',
     barcode: '',
     sku: '',
-    category_id: '',
+    category_id: 0,
     price: 0,
     cost_price: 0,
     vat_rate: 0.15,
@@ -76,7 +76,7 @@ function submit() {
     localError.value = isRtl ? 'الباركود ورمز المنتج مطلوبان' : 'Barcode and SKU are required'
     return
   }
-  if (!form.value.category_id) {
+  if (!form.value.category_id || form.value.category_id <= 0) {
     localError.value = t('selectCategory')
     return
   }
@@ -90,7 +90,7 @@ function submit() {
     name_ar: form.value.name_ar.trim(),
     barcode: form.value.barcode.trim(),
     sku: form.value.sku.trim(),
-    category_id: form.value.category_id,
+    category_id: Number(form.value.category_id),
     price: Number(form.value.price),
     cost_price: Number(form.value.cost_price),
     vat_rate: Number(form.value.vat_rate),
@@ -154,8 +154,8 @@ function submit() {
 
             <label class="block sm:col-span-2">
               <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('categoryLabel') }}</span>
-              <select v-model="form.category_id" required class="admin-input">
-                <option value="" disabled>{{ t('selectCategory') }}</option>
+              <select v-model.number="form.category_id" required class="admin-input">
+                <option :value="0" disabled>{{ t('selectCategory') }}</option>
                 <option v-for="cat in categories" :key="cat.id" :value="cat.id">
                   {{ isRtl ? cat.name_ar : cat.name_en }}
                 </option>

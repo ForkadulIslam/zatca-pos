@@ -55,7 +55,7 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  function updateQuantity(productId: string, quantity: number) {
+  function updateQuantity(productId: number, quantity: number) {
     const index = items.value.findIndex(item => item.product.id === productId)
     if (index > -1) {
       if (quantity <= 0) {
@@ -67,14 +67,14 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  function increment(productId: string) {
+  function increment(productId: number) {
     const item = items.value.find(i => i.product.id === productId)
     if (item) {
       item.quantity++
     }
   }
 
-  function decrement(productId: string) {
+  function decrement(productId: number) {
     const item = items.value.find(i => i.product.id === productId)
     if (item) {
       if (item.quantity > 1) {
@@ -86,11 +86,11 @@ export const useCartStore = defineStore('cart', () => {
     }
   }
 
-  function removeItem(productId: string) {
+  function removeItem(productId: number) {
     items.value = items.value.filter(item => item.product.id !== productId)
   }
 
-  function setItemDiscount(productId: string, discountSar: number) {
+  function setItemDiscount(productId: number, discountSar: number) {
     const item = items.value.find(i => i.product.id === productId)
     if (item) {
       item.discount_amount = Number.isFinite(discountSar) ? discountSar : 0

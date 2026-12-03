@@ -1,6 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import { DataSource, In, Repository } from 'typeorm';
 import { BranchService } from '../branch/branch.service.js';
 import type { Product as ProductRecord } from '../catalog/catalog.types.js';
@@ -38,7 +37,7 @@ export class InvoicesService {
       where: { invoice_id: In(headers.map((header) => header.id)) },
       order: { line_number: 'ASC' },
     });
-    const linesByInvoice = new Map<string, InvoiceDetailEntity[]>();
+    const linesByInvoice = new Map<number, InvoiceDetailEntity[]>();
     for (const line of lines) {
       const group = linesByInvoice.get(line.invoice_id);
       if (group) group.push(line);
@@ -48,7 +47,7 @@ export class InvoicesService {
     return headers.map((header) => this.toRecord(header, linesByInvoice.get(header.id) ?? []));
   }
 
-  async findOne(id: string): Promise<Invoice> {
+  async findOne(id: number): Promise<Invoice> {
     const header = await this.invoices.findOneBy({ id });
     if (!header) {
       throw new NotFoundException(`Invoice ${id} was not found`);
@@ -77,7 +76,7 @@ export class InvoicesService {
       }),
     );
 
-    const stockNeeded = new Map<string, number>();
+    const stockNeeded = new Map<number, number>();
     for (const { product, quantity } of lines) {
       stockNeeded.set(product.id, (stockNeeded.get(product.id) ?? 0) + quantity);
     }
@@ -117,19 +116,17 @@ export class InvoicesService {
     const payment = this.buildPayment(dto.payment, grandCents);
 
     const createdAt = new Date();
-    const id = `inv-${randomUUID()}`;
     const invoiceNumber = await this.nextInvoiceNumber(createdAt);
     const customerId = dto.customer_id?.trim() || null;
     const customerName = dto.customer_name?.trim() || null;
 
-    const header: InvoiceEntity = {
-      id,
+    const header: Omit<InvoiceEntity, 'id'> = {
       invoice_number: invoiceNumber,
       invoice_type: dto.invoice_type,
       created_at: createdAt,
       customer_id: customerId,
       customer_name: customerName,
-      cashier_id: String(salesman.id),
+      cashier_id: salesman.id,
       // The legacy snapshot columns are 120 chars wide; branch/salesman names are 180.
       cashier_name_en: salesman.name.slice(0, 120),
       cashier_name_ar: salesman.name.slice(0, 120),
@@ -155,35 +152,36 @@ export class InvoicesService {
       }),
     };
 
-    const detailRows: Array<Omit<InvoiceDetailEntity, 'id'>> = pricedLines.map((line, index) => ({
-      invoice_id: id,
-      line_number: index + 1,
-      product_id: line.product.id,
-      product_name_en: line.product.name_en,
-      product_name_ar: line.product.name_ar,
-      barcode: line.product.barcode,
-      sku: line.product.sku,
-      category_id: line.product.category_id,
-      unit: line.product.unit,
-      quantity: line.quantity,
-      unit_price: line.product.price,
-      vat_rate: line.product.vat_rate,
-      discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
-      line_total: fromCents(line.taxableCents),
-      net_amount: fromCents(line.netCents),
-      tax_amount: fromCents(line.taxCents),
-    }));
+    const detailRows: Array<Omit<InvoiceDetailEntity, 'id' | 'invoice_id'>> = pricedLines.map(
+      (line, index) => ({
+        line_number: index + 1,
+        product_id: line.product.id,
+        product_name_en: line.product.name_en,
+        product_name_ar: line.product.name_ar,
+        barcode: line.product.barcode,
+        sku: line.product.sku,
+        category_id: line.product.category_id,
+        unit: line.product.unit,
+        quantity: line.quantity,
+        unit_price: line.product.price,
+        vat_rate: line.product.vat_rate,
+        discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
+        line_total: fromCents(line.taxableCents),
+        net_amount: fromCents(line.netCents),
+        tax_amount: fromCents(line.taxCents),
+      }),
+    );
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
-    await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       for (const [productId, quantity] of stockNeeded) {
         await this.catalogService.decreaseStock(productId, quantity, manager);
       }
-      await manager.getRepository(InvoiceEntity).insert(header);
-      await manager.getRepository(InvoiceDetailEntity).insert(detailRows);
+      const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
+      const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
+      await manager.getRepository(InvoiceDetailEntity).insert(rows);
+      return this.toRecord(savedHeader, rows);
     });
-
-    return this.toRecord(header, detailRows);
   }
 
   private async nextInvoiceNumber(date: Date): Promise<string> {

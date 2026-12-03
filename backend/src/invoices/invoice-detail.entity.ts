@@ -22,12 +22,12 @@ const toNumber = {
  */
 @Entity('invoice_details')
 export class InvoiceDetailEntity {
-  @PrimaryGeneratedColumn({ type: 'bigint' })
-  id: string;
+  @PrimaryGeneratedColumn()
+  id: number;
 
   @Index()
-  @Column({ type: 'varchar', length: 64 })
-  invoice_id: string;
+  @Column({ type: 'int' })
+  invoice_id: number;
 
   /** Deleting an invoice removes its lines; the relation is never loaded eagerly. */
   @ManyToOne(() => InvoiceEntity, { onDelete: 'CASCADE' })
@@ -39,8 +39,8 @@ export class InvoiceDetailEntity {
   line_number: number;
 
   @Index()
-  @Column({ type: 'varchar', length: 64 })
-  product_id: string;
+  @Column({ type: 'int' })
+  product_id: number;
 
   @Column({ type: 'varchar', length: 180 })
   product_name_en: string;
@@ -54,8 +54,8 @@ export class InvoiceDetailEntity {
   @Column({ type: 'varchar', length: 64 })
   sku: string;
 
-  @Column({ type: 'varchar', length: 64 })
-  category_id: string;
+  @Column({ type: 'int' })
+  category_id: number;
 
   @Column({ type: 'enum', enum: ['piece', 'kg', 'pack', 'box', 'liter'] })
   unit: ProductUnit;

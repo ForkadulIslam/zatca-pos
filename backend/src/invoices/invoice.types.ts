@@ -16,7 +16,7 @@ export interface PaymentDetails {
 
 export interface InvoiceLine {
   /** Product identifier, matching the catalog. */
-  id: string;
+  id: number;
   product: Product;
   quantity: number;
   /** Unit price at the time of sale, VAT inclusive. */
@@ -29,14 +29,14 @@ export interface InvoiceLine {
 }
 
 export interface Invoice {
-  id: string;
+  id: number;
   invoice_number: string;
   invoice_type: InvoiceType;
   created_at: string;
   /** NULL for the walk-in customer. */
   customer_id: string | null;
   customer_name: string;
-  cashier_id: string;
+  cashier_id: number;
   cashier_name_en: string;
   cashier_name_ar: string;
   branch_name_en: string;

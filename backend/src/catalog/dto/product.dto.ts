@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { idSchema } from '../../common/validation.js';
 
 const productFields = z.object({
   name_en: z.string().trim().min(1).max(180),
   name_ar: z.string().trim().min(1).max(180),
   barcode: z.string().trim().min(1).max(64),
   sku: z.string().trim().min(1).max(64),
-  category_id: z.string().trim().min(1).max(64),
+  category_id: idSchema,
   /** Selling price, VAT inclusive (SAR). */
   price: z.number().min(0).max(9_999_999),
   cost_price: z.number().min(0).max(9_999_999),

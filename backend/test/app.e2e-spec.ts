@@ -7,6 +7,12 @@ import { AppModule } from './../src/app.module.js';
 describe('Bakala POS API (e2e)', () => {
   let app: INestApplication<App>;
 
+  // Unique per run: company/branch/salesman codes are unique in the database.
+  const suffix = String(Date.now()).slice(-8);
+  let salesmanId: number;
+  let salesmanCode: string;
+  let seedProductId: number;
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -16,6 +22,55 @@ describe('Bakala POS API (e2e)', () => {
     app.setGlobalPrefix('api');
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
+
+    const company = await request(app.getHttpServer())
+      .post('/api/companies')
+      .send({
+        name: 'Test Company',
+        vat_number: '300078912300003',
+        crn: `CRN-${suffix}`,
+        custom_id: `CUS-${suffix}`,
+        model: 'Retail',
+        industry: 'Grocery',
+        city: 'Riyadh',
+        city_subdivision: 'Olaya',
+        street: 'King Fahd Road',
+        building: '12',
+        postal: '12345',
+        plot: '7',
+        login_id: `company-${suffix}`,
+        password: 'test-password',
+      })
+      .expect(201);
+
+    const branch = await request(app.getHttpServer())
+      .post('/api/branches')
+      .send({
+        company_id: company.body.id,
+        code: `BR-${suffix}`,
+        name: 'Main Branch',
+        location: 'Riyadh',
+      })
+      .expect(201);
+
+    salesmanCode = `SM-${suffix}`;
+    const salesman = await request(app.getHttpServer())
+      .post('/api/salesmen')
+      .send({
+        company_id: company.body.id,
+        branch_id: branch.body.id,
+        code: salesmanCode,
+        name: 'Test Cashier',
+        phone: '0555555555',
+        password: 'salesman-password',
+      })
+      .expect(201);
+    salesmanId = salesman.body.id;
+
+    const products = await request(app.getHttpServer())
+      .get('/api/products?q=6281007010015')
+      .expect(200);
+    seedProductId = products.body[0].id;
   });
 
   afterAll(async () => {
@@ -31,24 +86,30 @@ describe('Bakala POS API (e2e)', () => {
   it('serves the seeded catalog', async () => {
     const categories = await request(app.getHttpServer()).get('/api/categories').expect(200);
     expect(categories.body.length).toBeGreaterThan(0);
+    expect(categories.body[0]).toMatchObject({ id: 0, name_en: 'All Items' });
 
     const products = await request(app.getHttpServer()).get('/api/products?q=milk').expect(200);
     expect(products.body.length).toBeGreaterThan(0);
-    expect(products.body[0]).toMatchObject({ category_id: expect.any(String) });
+    expect(products.body[0]).toMatchObject({
+      id: expect.any(Number),
+      category_id: expect.any(Number),
+    });
   });
 
   it('builds a cash invoice with VAT breakdown, change and ZATCA QR', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/invoices')
       .send({
-        cashier_id: 'csh-01',
-        items: [{ product_id: 'prod-101', quantity: 2 }],
+        salesman_id: salesmanId,
+        items: [{ product_id: seedProductId, quantity: 2 }],
         payment: { method: 'cash', cash_tendered: 20 },
       })
       .expect(201);
 
     expect(response.body).toMatchObject({
-      invoice_number: expect.stringMatching(/^INV-\d{8}-0001$/),
+      id: expect.any(Number),
+      invoice_number: expect.stringMatching(/^INV-\d{8}-\d{4}$/),
+      cashier_id: salesmanId,
       subtotal: 10.43,
       tax_amount: 1.57,
       grand_total: 12,
@@ -62,20 +123,20 @@ describe('Bakala POS API (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/invoices')
       .send({
-        cashier_id: 'csh-01',
-        items: [{ product_id: 'prod-101', quantity: 1 }],
+        salesman_id: salesmanId,
+        items: [{ product_id: seedProductId, quantity: 1 }],
         payment: { method: 'split', cash_amount: 2, card_amount: 2 },
       })
       .expect(400);
   });
 
-  it('authenticates a cashier by PIN', async () => {
+  it('authenticates a salesman by code and password', async () => {
     const response = await request(app.getHttpServer())
-      .post('/api/auth/login')
-      .send({ pin: '1234' })
+      .post('/api/auth/login/salesman')
+      .send({ code: salesmanCode, password: 'salesman-password' })
       .expect(200);
 
-    expect(response.body.cashier).toMatchObject({ id: 'csh-01', role: 'cashier' });
+    expect(response.body.user).toMatchObject({ id: salesmanId, role: 'salesman' });
   });
 
   it('creates, updates and deletes a category and its products', async () => {
@@ -83,7 +144,7 @@ describe('Bakala POS API (e2e)', () => {
       .post('/api/categories')
       .send({ name_en: 'Frozen Foods', name_ar: 'مأكولات مجمدة', icon: 'Snowflake' })
       .expect(201);
-    expect(category.body).toMatchObject({ id: expect.stringMatching(/^cat-/), icon: 'Snowflake' });
+    expect(category.body).toMatchObject({ id: expect.any(Number), icon: 'Snowflake' });
 
     const productPayload = {
       name_en: 'Frozen Peas 1kg',
@@ -102,7 +163,8 @@ describe('Bakala POS API (e2e)', () => {
       .send(productPayload)
       .expect(201);
     expect(created.body).toMatchObject({
-      id: expect.stringMatching(/^prod-/),
+      id: expect.any(Number),
+      category_id: category.body.id,
       price: 9.5,
       vat_rate: 0.15,
       stock_quantity: 5,

@@ -1,7 +1,7 @@
 import type { Product } from './product'
 
 export interface CartItem {
-  id: string // Unique identifier in cart (product.id)
+  id: number // Unique identifier in cart (product.id)
   product: Product
   quantity: number
   unit_price: number // VAT inclusive price

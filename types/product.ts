@@ -1,10 +1,10 @@
 export interface Product {
-  id: string
+  id: number
   name_en: string
   name_ar: string
   barcode: string
   sku: string
-  category_id: string
+  category_id: number
   price: number // Selling price (VAT inclusive standard in Saudi retail)
   cost_price: number
   vat_rate: number // Standard 0.15 (15%) in KSA
@@ -15,7 +15,7 @@ export interface Product {
 }
 
 export interface Category {
-  id: string
+  id: number
   name_en: string
   name_ar: string
   icon?: string

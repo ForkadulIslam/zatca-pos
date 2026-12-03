@@ -1,12 +1,15 @@
 import { defineStore } from 'pinia'
 import type { Product, Category, ProductInput, CategoryInput } from '~/types/product'
 
+/** Synthetic "All Items" category id the API prepends to the category list. */
+export const ALL_CATEGORY_ID = 0
+
 export const useProductStore = defineStore('products', () => {
   // Catalog lives in the database; nothing is bundled on the client, so the POS
   // can never sell a demo row that does not exist in the API.
   const products = ref<Product[]>([])
   const categories = ref<Category[]>([])
-  const selectedCategory = ref<string>('cat-all')
+  const selectedCategory = ref<number>(ALL_CATEGORY_ID)
   const searchQuery = ref<string>('')
   const isLoading = ref(false)
   const isLoaded = ref(false)
@@ -16,7 +19,7 @@ export const useProductStore = defineStore('products', () => {
     let result = products.value
 
     // Filter by Category
-    if (selectedCategory.value && selectedCategory.value !== 'cat-all') {
+    if (selectedCategory.value !== ALL_CATEGORY_ID) {
       result = result.filter(p => p.category_id === selectedCategory.value)
     }
 
@@ -73,14 +76,14 @@ export const useProductStore = defineStore('products', () => {
     return created
   }
 
-  async function updateProduct(id: string, input: Partial<ProductInput>) {
+  async function updateProduct(id: number, input: Partial<ProductInput>) {
     const { patch } = useApi()
     const updated = await patch<Product>(`/products/${id}`, input)
     await refreshCatalog()
     return updated
   }
 
-  async function deleteProduct(id: string) {
+  async function deleteProduct(id: number) {
     const { del } = useApi()
     await del(`/products/${id}`)
     await refreshCatalog()
@@ -93,14 +96,14 @@ export const useProductStore = defineStore('products', () => {
     return created
   }
 
-  async function updateCategory(id: string, input: Partial<CategoryInput>) {
+  async function updateCategory(id: number, input: Partial<CategoryInput>) {
     const { patch } = useApi()
     const updated = await patch<Category>(`/categories/${id}`, input)
     await refreshCatalog()
     return updated
   }
 
-  async function deleteCategory(id: string) {
+  async function deleteCategory(id: number) {
     const { del } = useApi()
     await del(`/categories/${id}`)
     await refreshCatalog()
@@ -135,7 +138,7 @@ export const useProductStore = defineStore('products', () => {
     }
   }
 
-  function setCategory(categoryId: string) {
+  function setCategory(categoryId: number) {
     selectedCategory.value = categoryId
   }
 

@@ -1,4 +1,5 @@
-import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Salesman } from '../salesman/salesman.entity.js';
 import type { InvoiceType, PaymentMethod } from './invoice.types.js';
 
 /** MySQL returns DECIMAL columns as strings; the API speaks numbers. */
@@ -19,8 +20,8 @@ const toNumber = {
  */
 @Entity('invoices')
 export class InvoiceEntity {
-  @PrimaryColumn({ type: 'varchar', length: 64 })
-  id: string;
+  @PrimaryGeneratedColumn()
+  id: number;
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 32 })
@@ -43,8 +44,13 @@ export class InvoiceEntity {
   @Column({ type: 'varchar', length: 120, nullable: true })
   customer_name: string | null;
 
-  @Column({ type: 'varchar', length: 64 })
-  cashier_id: string;
+  @Index()
+  @Column({ type: 'int' })
+  cashier_id: number;
+
+  @ManyToOne(() => Salesman, { onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'cashier_id' })
+  salesman?: Salesman;
 
   @Column({ type: 'varchar', length: 120 })
   cashier_name_en: string;

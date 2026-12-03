@@ -17,12 +17,12 @@ export interface PaymentDetails {
 
 /** Receipt-shaped invoice used by the POS UI. */
 export interface Invoice {
-  id: string
+  id: number
   invoice_number: string
   invoice_type: InvoiceType
   created_at: string
   cashier_name: string
-  cashier_id: string
+  cashier_id: number
   branch_name_en: string
   branch_name_ar: string
   vat_number: string // 15-digit KSA VAT number (e.g. 300000000000003)
@@ -39,7 +39,7 @@ export interface Invoice {
 }
 
 export interface ServerInvoiceLine {
-  id: string
+  id: number
   product: Product
   quantity: number
   unit_price: number
@@ -51,13 +51,13 @@ export interface ServerInvoiceLine {
 
 /** Invoice exactly as the backend returns it from POST /api/invoices. */
 export interface ServerInvoice {
-  id: string
+  id: number
   invoice_number: string
   invoice_type: InvoiceType
   created_at: string
   customer_id: string | null
   customer_name: string
-  cashier_id: string
+  cashier_id: number
   cashier_name_en: string
   cashier_name_ar: string
   branch_name_en: string

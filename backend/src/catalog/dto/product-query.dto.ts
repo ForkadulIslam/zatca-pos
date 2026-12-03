@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 export const productQuerySchema = z.object({
-  category_id: z.string().trim().min(1).optional(),
+  /** Optional category filter: 0 means "All Items". */
+  category_id: z.coerce.number().int().nonnegative().optional(),
   q: z.string().trim().min(1).optional(),
 });
 
