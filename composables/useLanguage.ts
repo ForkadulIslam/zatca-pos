@@ -112,7 +112,6 @@ const translations = {
     dailyPosReportTitle: 'تقرير نقاط البيع اليومي',
     invoiceNumber: 'رقم الفاتورة',
     invoiceDate: 'التاريخ والوقت',
-    cashier: 'البائع',
     paymentMethod: 'طريقة الدفع',
     noPosInvoices: 'لا توجد فواتير نقاط بيع حتى الآن',
     totalInvoices: 'عدد الفواتير',
@@ -201,7 +200,20 @@ const translations = {
     lastUpdated: 'آخر تحديث',
     requiredFields: 'يرجى تعبئة الحقول المطلوبة',
     companyRequired: 'لا يوجد سجل شركة، أنشئ الشركة أولاً',
-    selectBranch: 'اختر الفرع'
+    selectBranch: 'اختر الفرع',
+
+    // Admin (customers)
+    customersTab: 'العملاء',
+    customerListMenu: 'قائمة العملاء',
+    addCustomerMenu: 'إضافة عميل',
+    addCustomer: 'عميل جديد',
+    editCustomer: 'تعديل العميل',
+    searchCustomers: 'ابحث بالاسم أو الرقم الضريبي أو السجل التجاري...',
+    emptyCustomers: 'لا يوجد عملاء بعد',
+    emptyCustomersDesc: 'أضف أول عميل لإصدار الفواتير الضريبية',
+    confirmDeleteCustomer: 'هل تريد حذف هذا العميل؟',
+    customerNameLabel: 'اسم العميل',
+    emailLabel: 'البريد الإلكتروني'
   },
   en: {
     // App & Header
@@ -314,7 +326,6 @@ const translations = {
     dailyPosReportTitle: 'Daily POS Report',
     invoiceNumber: 'Invoice #',
     invoiceDate: 'Date & Time',
-    cashier: 'Cashier',
     paymentMethod: 'Payment',
     noPosInvoices: 'No POS invoices found',
     totalInvoices: 'Invoices',
@@ -403,7 +414,20 @@ const translations = {
     lastUpdated: 'Last updated',
     requiredFields: 'Please fill in the required fields',
     companyRequired: 'No company record found, create the company first',
-    selectBranch: 'Select a branch'
+    selectBranch: 'Select a branch',
+
+    // Admin (customers)
+    customersTab: 'Customer',
+    customerListMenu: 'Customer List',
+    addCustomerMenu: 'Add Customer',
+    addCustomer: 'New Customer',
+    editCustomer: 'Edit Customer',
+    searchCustomers: 'Search by name, VAT, or CRN...',
+    emptyCustomers: 'No customers yet',
+    emptyCustomersDesc: 'Add your first customer for B2B tax invoices',
+    confirmDeleteCustomer: 'Delete this customer?',
+    customerNameLabel: 'Customer name',
+    emailLabel: 'Email'
   }
 }
 

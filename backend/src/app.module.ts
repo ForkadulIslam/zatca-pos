@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BranchModule } from './branch/branch.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { CompanyModule } from './company/company.module.js';
+import { CustomerModule } from './customer/customer.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { SalesmanModule } from './salesman/salesman.module.js';
@@ -16,6 +17,7 @@ import { SalesmanModule } from './salesman/salesman.module.js';
     InvoicesModule,
     CompanyModule,
     BranchModule,
+    CustomerModule,
     SalesmanModule,
   ],
   controllers: [AppController],
