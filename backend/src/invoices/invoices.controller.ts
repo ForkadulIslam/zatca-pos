@@ -12,6 +12,11 @@ export class InvoicesController {
     return this.invoicesService.findAll();
   }
 
+  @Get('pos')
+  findAllPos() {
+    return this.invoicesService.findPosInvoices();
+  }
+
   @Get(':id')
   findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.invoicesService.findOne(id);

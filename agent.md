@@ -1,162 +1,177 @@
-# Frontend Refactor Instructions: Sync Numeric Auto-Increment IDs (`catalog` & `invoices`)
+# Implementation Plan: Admin Sidebar "POS" Menu & Daily POS Report
 
-Apply these changes to the Nuxt 3 frontend so it matches the refactored NestJS backend where `categories.id`, `products.id`, `products.category_id`, `invoices.id`, `invoices.cashier_id`, `invoice_details.id`, `invoice_details.product_id`, and `invoice_details.category_id` are `number` (`int`) instead of `string`, and the synthetic "All Items" category ID is `0` (instead of `'cat-all'`).
-
-Do **not** modify `backend/` files in this task.
+Do **not** modify anything unrelated to this feature. Follow the existing codebase patterns in Nuxt 3 + Pinia (`layouts/admin.vue`, `composables/useLanguage.ts`, `composables/useApi.ts`) and NestJS + TypeORM (`backend/src/invoices/*`).
 
 ---
 
-## Step 1: Update TypeScript Contracts (`types/`)
+## 1. Backend: Add `GET /api/invoices/pos` Endpoint
 
-### 1.1 `types/product.ts`
-- Change `Product.id` from `string` to `number`.
-- Change `Product.category_id` from `string` to `number`.
-- Change `Category.id` from `string` to `number`.
-- Keep `ProductInput = Omit<Product, 'id'>` and `CategoryInput = Omit<Category, 'id'>`.
+### 1.1 `backend/src/invoices/invoices.service.ts`
+Add a `findPosInvoices()` method (or extract a shared private helper `hydrateInvoices(headers: InvoiceEntity[]): Promise<Invoice[]>` used by both `findAll()` and `findPosInvoices()` to avoid duplicating the `details` lookup + `toRecord` mapping):
 
-### 1.2 `types/cart.ts`
-- Change `CartItem.id` from `string` to `number` (it stores `product.id`).
+1. Query `this.invoices.find({ where: { invoice_type: 'POS' }, order: { created_at: 'DESC' } })`.
+2. If `headers.length === 0`, return `[]`.
+3. Fetch matching lines from `this.details` where `invoice_id: In(headers.map(h => h.id))` ordered by `line_number: 'ASC'`, group by `invoice_id`, and map each header with `this.toRecord(header, ...)`.
 
-### 1.3 `types/order.ts`
-- Change `Invoice.id` from `string` to `number`.
-- Change `Invoice.cashier_id` from `string` to `number`.
-- Change `ServerInvoiceLine.id` from `string` to `number`.
-- Change `ServerInvoice.id` from `string` to `number`.
-- Change `ServerInvoice.cashier_id` from `string` to `number`.
+### 1.2 `backend/src/invoices/invoices.controller.ts`
+Add a `@Get('pos')` route **before** `@Get(':id')` (so `'pos'` is not matched as `:id`):
+
+```ts
+@Get('pos')
+findAllPos() {
+  return this.invoicesService.findPosInvoices();
+}
+```
+
+Because `backend/src/main.ts` sets `app.setGlobalPrefix('api')`, this exposes `GET /api/invoices/pos`.
 
 ---
 
-## Step 2: Update Pinia Stores (`stores/`)
+## 2. Frontend Translations: `composables/useLanguage.ts`
 
-### 2.1 `stores/products.ts`
-1. Define a constant matching the backend synthetic "All Items" category:
+Add/update keys in **both** the `ar` object (around line 109) and the `en` object (around line 300):
+
+### Arabic (`ar`)
+- Update `navPos`: `'POS'` (or `'نقطة البيع (POS)'` — if the user wants literal `"POS"`, set `navPos: 'POS'`)
+- Add:
+  - `posOnScreenMenu: 'على الشاشة'`
+  - `dailyPosReportMenu: 'تقرير نقاط البيع اليومي'`
+  - `dailyPosReportTitle: 'تقرير نقاط البيع اليومي'`
+  - `invoiceNumber: 'رقم الفاتورة'`
+  - `invoiceDate: 'التاريخ والوقت'`
+  - `cashier: 'البائع'`
+  - `paymentMethod: 'طريقة الدفع'`
+  - `noPosInvoices: 'لا توجد فواتير نقاط بيع حتى الآن'`
+
+### English (`en`)
+- Update `navPos: 'POS'`
+- Add:
+  - `posOnScreenMenu: 'On Screen'`
+  - `dailyPosReportMenu: 'Daily POS Report'`
+  - `dailyPosReportTitle: 'Daily POS Report'`
+  - `invoiceNumber: 'Invoice #'`
+  - `invoiceDate: 'Date & Time'`
+  - `cashier: 'Cashier'`
+  - `paymentMethod: 'Payment'`
+  - `noPosInvoices: 'No POS invoices found'`
+
+---
+
+## 3. Admin Sidebar Menu: `layouts/admin.vue`
+
+Replace the single "Point of Sale" `<button>` (lines 194–203) with a collapsible **POS** menu group matching the exact pattern of `productsGroupOpen` (lines 205–242) and `businessGroupOpen` (lines 244–281):
+
+### 3.1 Script (`<script setup lang="ts">`)
+1. Import `FileBarChart` (or `Receipt` / `BarChart3`) and `Monitor` from `lucide-vue-next` if needed for submenu icons.
+2. Add state:
    ```ts
-   export const ALL_CATEGORY_ID = 0
+   const posGroupOpen = ref(false)
    ```
-2. Change `selectedCategory` (`line 9`):
+3. Add `posItems` computed list:
    ```ts
-   const selectedCategory = ref<number>(ALL_CATEGORY_ID)
+   const posItems = computed(() => [
+     { to: '/', label: t('posOnScreenMenu'), icon: Monitor, path: '/' },
+     { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' }
+   ])
    ```
-3. Update `filteredProducts` (`lines 19–21`):
+4. Add `inPos` computed & update the `watch(() => route.path, ...)`:
    ```ts
-   if (selectedCategory.value !== ALL_CATEGORY_ID) {
-     result = result.filter(p => p.category_id === selectedCategory.value)
+   const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
+   ```
+   Inside the `watch(() => route.path, ...)` callback:
+   ```ts
+   if (inPos.value) posGroupOpen.value = true
+   ```
+5. Update `pageTitle` computed (around lines 73–90) to handle `/admin/pos-report`:
+   ```ts
+   if (route.path.startsWith('/admin/pos-report')) {
+     return t('dailyPosReportTitle')
    }
    ```
-4. Change ID parameter types from `string` to `number`:
-   - `updateProduct(id: number, input: Partial<ProductInput>)`
-   - `deleteProduct(id: number)`
-   - `updateCategory(id: number, input: Partial<CategoryInput>)`
-   - `deleteCategory(id: number)`
-   - `setCategory(categoryId: number)`
+6. Remove the unused `goToPos()` function (lines 138–140) if no longer referenced.
 
-### 2.2 `stores/cart.ts`
-- Change product ID parameter types from `string` to `number`:
-  - `updateQuantity(productId: number, quantity: number)`
-  - `increment(productId: number)`
-  - `decrement(productId: number)`
-  - `removeItem(productId: number)`
-  - `setItemDiscount(productId: number, discountSar: number)`
-- Keep `heldCarts` (`id: string`, `'HOLD-...'`) and `recallCart(holdId: string)` unchanged—they are client-only hold keys.
+### 3.2 Template (`<nav>`)
+Replace lines 194–203 with:
+```html
+        <!-- POS group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            :class="inPos ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="posGroupOpen = !posGroupOpen"
+            :aria-expanded="posGroupOpen"
+          >
+            <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('navPos') }}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
+              {{ t('online') }}
+            </span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="posGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
 
----
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="posGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in posItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+```
 
-## Step 3: Update POS Screen Components (`components/pos/`)
-
-### 3.1 `components/pos/ProductGrid.vue`
-1. **Replace `'cat-*'` ID maps with icon-based lookups (`lines 36–52`, `165`, `183`)**:
-   - Currently `categoryIconByCatId` and `categoryAccentByCatId` are keyed by `'cat-dairy'`, `'cat-beverages'`, etc., which no longer match numeric `product.category_id` (`1, 2, 3...`).
-   - Add a helper that finds the product's category from `productStore.categories`:
-     ```ts
-     const categoryAccentByIcon: Record<string, string> = {
-       Milk: 'from-sky-500 to-blue-600',
-       Coffee: 'from-cyan-500 to-teal-600',
-       Utensils: 'from-amber-500 to-orange-600',
-       Cookie: 'from-rose-500 to-pink-600',
-       Apple: 'from-emerald-500 to-green-600',
-       Sparkles: 'from-indigo-500 to-violet-600'
-     }
-
-     function productCategory(categoryId: number) {
-       return productStore.categories.find(c => c.id === categoryId)
-     }
-
-     function getProductIcon(categoryId: number) {
-       const iconName = productCategory(categoryId)?.icon || ''
-       return categoryIconMap[iconName] || Package
-     }
-
-     function getProductAccent(categoryId: number): string {
-       const iconName = productCategory(categoryId)?.icon || ''
-       return categoryAccentByIcon[iconName] || 'from-emerald-500 to-teal-500'
-     }
-     ```
-   - Update template bindings (`lines 165`, `183`):
-     - `:class="getProductAccent(product.category_id)"`
-     - `:is="getProductIcon(product.category_id)"`
-2. **Update helper parameter types & `'cat-all'` check (`lines 54–61`)**:
-   - `function getCartQty(productId: number): number`
-   - `function getCategoryCount(catId: number): number`:
-     ```ts
-     if (catId === ALL_CATEGORY_ID) return productStore.products.length
-     return productStore.products.filter(p => p.category_id === catId).length
-     ```
-     (Import `ALL_CATEGORY_ID` from `'~/stores/products'` or compare `catId === 0`.)
-
-### 3.2 `composables/useCheckout.ts`
-- Verify `toReceiptInvoice(row: ServerInvoice, useArabicName: boolean)`:
-  - `row.id`, `row.cashier_id`, and `line.product.id` are now `number`, matching the updated `Invoice` and `CartItem` interfaces in `types/order.ts` and `types/cart.ts`.
-- Verify `submitInvoice`:
-  - Sends `items: cartStore.items.map(item => ({ product_id: item.product.id, quantity: item.quantity, discount_amount: item.discount_amount }))` where `product_id` is now `number` (matches backend `idSchema`).
+- Clicking **POS** toggles `posGroupOpen` to show **On Screen** and **Daily POS Report**.
+- Clicking **On Screen** navigates via `<NuxtLink to="/">` to the existing POS screen (`pages/index.vue`).
+- Clicking **Daily POS Report** navigates via `<NuxtLink to="/admin/pos-report">` to the new report page.
 
 ---
 
-## Step 4: Update Admin Catalog Pages & Modals (`pages/admin/`, `components/admin/`)
+## 4. New Admin Page: `pages/admin/pos-report.vue`
 
-### 4.1 `pages/admin/categories.vue`
-- Line 35: Replace `c.id !== 'cat-all'` with `c.id !== ALL_CATEGORY_ID` (`c.id !== 0`).
-- Line 37: Change `function productCount(categoryId: string): number` to `function productCount(categoryId: number): number`.
+Create `pages/admin/pos-report.vue` using `definePageMeta({ layout: 'admin' })`:
 
-### 4.2 `pages/admin/products.vue`
-- Line 26: Change `const categoryFilter = ref('')` to:
-  ```ts
-  const categoryFilter = ref<number | ''>('')
-  ```
-- Lines 39–41: Update filter comparison:
-  ```ts
-  if (categoryFilter.value !== '') {
-    rows = rows.filter(p => p.category_id === Number(categoryFilter.value))
-  }
-  ```
-- Line 55: Replace `c.id !== 'cat-all'` with `c.id !== ALL_CATEGORY_ID` (`c.id !== 0`).
-- Line 57: Change `function categoryName(categoryId: string): string` to `function categoryName(categoryId: number): string`.
+1. **Data Fetching:**
+   - Call `const { get } = useApi()` and fetch `get<ServerInvoice[]>('/invoices/pos')` on `onMounted` (and on a Refresh button click).
+   - Handle loading (`isLoading`), error (`errorMsg` via `apiErrorMessage(err)`), and empty states.
+   - Import `ServerInvoice` from `~/types/order`.
 
-### 4.3 `components/admin/ProductFormModal.vue`
-- Line 29 (`emptyForm`): Change `category_id: ''` to `category_id: 0`.
-- Lines 79–82 (`submit`): Update check to:
-  ```ts
-  if (!form.value.category_id || form.value.category_id <= 0) {
-    localError.value = t('selectCategory')
-    return
-  }
-  ```
-- Line 93 (`emit('save', ...)`): Pass `category_id: Number(form.value.category_id)`.
-- Lines 157–158 (`<select>`): Match `SalesmanFormModal.vue` pattern:
-  ```html
-  <select v-model.number="form.category_id" required class="admin-input">
-    <option :value="0" disabled>{{ t('selectCategory') }}</option>
-  ```
+2. **Optional Date Filter (Client-side):**
+   - Provide a date input (defaulting to today or empty/"All" so all `POS` invoices from `/api/invoices/pos` can be viewed, or a toggle for Today vs All) so the user can inspect both all POS invoices returned by the endpoint and daily totals.
+
+3. **Summary Cards:**
+   - Compute from the displayed `POS` invoices:
+     - Total Invoices (`invoices.length`)
+     - Total Subtotal (`subtotal`)
+     - Total VAT (`tax_amount`)
+     - Total Discounts (`discount_amount`)
+     - Grand Total (`grand_total`)
+
+4. **Invoices Table:**
+   - Columns: `invoice_number`, `created_at` (formatted), `isRtl ? cashier_name_ar : cashier_name_en`, `payment.method`, `subtotal`, `tax_amount`, `discount_amount`, `grand_total`.
+   - Use `font-mono tabular-nums` and `.toFixed(2)` for currency amounts (`t('sar')`), matching existing admin pages (`pages/admin/products.vue`).
 
 ---
 
-## Step 5: Verify Frontend Build & Type Checking
+## 5. Verification Checklist
 
-Run from the repository root (`d:\nodeapp\zatca-pos`):
-1. Search for any remaining `'cat-all'`, `'cat-'`, or `'prod-'` string assumptions in frontend files (`pages/`, `components/`, `stores/`, `composables/`, `types/`) — ensure none remain.
-2. Run TypeScript check on frontend files (`npx.cmd tsc --noEmit` filtered outside `backend/`) — must report **zero** frontend TypeScript errors.
-3. Run `npm.cmd run build` — must complete with exit code `0`.
-4. Smoke-test end-to-end against the running NestJS backend:
-   - POS screen loads categories (`All Items` with `id: 0` + numeric DB categories) and products, filters by category, and displays category icons/accents.
-   - Adding/incrementing/decrementing/removing cart items and scanning barcodes work.
-   - Admin `/admin/categories` and `/admin/products` create, edit, filter, and delete with numeric IDs.
-   - Checkout (`POST /api/invoices`) succeeds with numeric `salesman_id` and `product_id`, and displays the receipt.
+1. Open `/admin/products` and confirm the sidebar shows **POS** instead of "Point of Sale".
+2. Click **POS** and confirm the submenu expands with **On Screen** and **Daily POS Report**.
+3. Click **On Screen** -> confirms navigation to `/` (the POS screen).
+4. Return to `/admin/products`, click **POS** -> **Daily POS Report** -> confirms navigation to `/admin/pos-report`.
+5. Confirm `GET /api/invoices/pos` returns HTTP 200 with only `invoice_type === 'POS'` rows from `invoices` and that the report table and summary cards render accurately.

@@ -18,7 +18,9 @@ import {
   ChevronDown,
   ShoppingCart,
   User,
-  Building2
+  Building2,
+  Monitor,
+  FileBarChart
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -26,7 +28,6 @@ import { useLanguage } from '~/composables/useLanguage'
 const authStore = useAuthStore()
 const { t, dir, currentLang, toggleLanguage, isRtl } = useLanguage()
 const route = useRoute()
-const router = useRouter()
 
 useHead({
   htmlAttrs: {
@@ -52,6 +53,7 @@ const sidebarOpen = ref(false)
 const collapsed = ref(false)
 const productsGroupOpen = ref(false)
 const businessGroupOpen = ref(false)
+const posGroupOpen = ref(false)
 
 function syncViewport() {
   isMobile.value = window.innerWidth < 1024
@@ -86,6 +88,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/salesmen')) {
     return route.query.new === '1' ? t('addSalesman') : t('salesmenTab')
   }
+  if (route.path.startsWith('/admin/pos-report')) {
+    return t('dailyPosReportTitle')
+  }
   return t('manage')
 })
 
@@ -104,6 +109,11 @@ const businessItems = computed(() => [
   { to: '/admin/salesmen?new=1', label: t('addSalesmanMenu'), icon: PlusCircle, view: 'new', target: 'salesmen' }
 ])
 
+const posItems = computed(() => [
+  { to: '/', label: t('posOnScreenMenu'), icon: Monitor, path: '/' },
+  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' }
+])
+
 const inCatalog = computed(() =>
   route.path.startsWith('/admin/products') || route.path.startsWith('/admin/categories')
 )
@@ -114,12 +124,15 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/salesmen')
 )
 
+const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
+
 // Submenus stay hidden by default and only open for the active group.
 watch(
   () => route.path,
   () => {
     if (inCatalog.value) productsGroupOpen.value = true
     if (inBusiness.value) businessGroupOpen.value = true
+    if (inPos.value) posGroupOpen.value = true
   },
   { immediate: true }
 )
@@ -133,10 +146,6 @@ function isNavActive(item: { view: string, target: string }) {
 function handleLogout() {
   authStore.logout()
   navigateTo('/login')
-}
-
-function goToPos() {
-  void router.push('/')
 }
 </script>
 
@@ -191,16 +200,47 @@ function goToPos() {
           {{ t('catalog') }}
         </p>
 
-        <button
-          class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-white/10 hover:text-white transition-colors"
-          @click="goToPos"
-        >
-          <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
-          <span class="flex-1 text-start">{{ t('navPos') }}</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
-            {{ t('online') }}
-          </span>
-        </button>
+        <!-- POS group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            :class="inPos ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="posGroupOpen = !posGroupOpen"
+            :aria-expanded="posGroupOpen"
+          >
+            <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('navPos') }}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
+              {{ t('online') }}
+            </span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="posGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="posGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in posItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <!-- Products group -->
         <div class="pt-1">

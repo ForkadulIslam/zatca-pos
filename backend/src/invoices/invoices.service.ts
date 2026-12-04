@@ -31,6 +31,19 @@ export class InvoicesService {
 
   async findAll(): Promise<Invoice[]> {
     const headers = await this.invoices.find({ order: { created_at: 'DESC' } });
+    return this.hydrateInvoices(headers);
+  }
+
+  /** Only sales rung up on the POS screen, newest first. */
+  async findPosInvoices(): Promise<Invoice[]> {
+    const headers = await this.invoices.find({
+      where: { invoice_type: 'POS' },
+      order: { created_at: 'DESC' },
+    });
+    return this.hydrateInvoices(headers);
+  }
+
+  private async hydrateInvoices(headers: InvoiceEntity[]): Promise<Invoice[]> {
     if (headers.length === 0) return [];
 
     const lines = await this.details.find({
