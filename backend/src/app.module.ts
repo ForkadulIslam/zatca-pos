@@ -8,6 +8,7 @@ import { CustomerModule } from './customer/customer.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { SalesmanModule } from './salesman/salesman.module.js';
+import { SupplierModule } from './supplier/supplier.module.js';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { SalesmanModule } from './salesman/salesman.module.js';
     BranchModule,
     CustomerModule,
     SalesmanModule,
+    SupplierModule,
   ],
   controllers: [AppController],
 })

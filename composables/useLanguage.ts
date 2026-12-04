@@ -213,7 +213,20 @@ const translations = {
     emptyCustomersDesc: 'أضف أول عميل لإصدار الفواتير الضريبية',
     confirmDeleteCustomer: 'هل تريد حذف هذا العميل؟',
     customerNameLabel: 'اسم العميل',
-    emailLabel: 'البريد الإلكتروني'
+    emailLabel: 'البريد الإلكتروني',
+
+    // Admin (suppliers)
+    suppliersTab: 'الموردون',
+    supplierListMenu: 'قائمة الموردين',
+    addSupplierMenu: 'إضافة مورد',
+    addSupplier: 'مورد جديد',
+    editSupplier: 'تعديل المورد',
+    searchSuppliers: 'ابحث بالاسم أو رمز المورد أو الرقم الضريبي...',
+    emptySuppliers: 'لا يوجد موردون بعد',
+    emptySuppliersDesc: 'أضف أول مورد لبدء تسجيل المشتريات',
+    confirmDeleteSupplier: 'هل تريد حذف هذا المورد؟',
+    supplierNameLabel: 'اسم المورد',
+    supplierCodeLabel: 'رمز المورد'
   },
   en: {
     // App & Header
@@ -427,7 +440,20 @@ const translations = {
     emptyCustomersDesc: 'Add your first customer for B2B tax invoices',
     confirmDeleteCustomer: 'Delete this customer?',
     customerNameLabel: 'Customer name',
-    emailLabel: 'Email'
+    emailLabel: 'Email',
+
+    // Admin (suppliers)
+    suppliersTab: 'Supplier',
+    supplierListMenu: 'Supplier List',
+    addSupplierMenu: 'Add Supplier',
+    addSupplier: 'New Supplier',
+    editSupplier: 'Edit Supplier',
+    searchSuppliers: 'Search by name, supplier code, or VAT...',
+    emptySuppliers: 'No suppliers yet',
+    emptySuppliersDesc: 'Add your first supplier to start recording purchases',
+    confirmDeleteSupplier: 'Delete this supplier?',
+    supplierNameLabel: 'Supplier name',
+    supplierCodeLabel: 'Supplier code'
   }
 }
 

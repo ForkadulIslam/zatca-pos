@@ -20,6 +20,7 @@ import {
   User,
   Building2,
   Users,
+  Truck,
   Monitor,
   FileBarChart
 } from 'lucide-vue-next'
@@ -92,6 +93,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/customers')) {
     return route.query.new === '1' ? t('addCustomer') : t('customersTab')
   }
+  if (route.path.startsWith('/admin/suppliers')) {
+    return route.query.new === '1' ? t('addSupplier') : t('suppliersTab')
+  }
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
@@ -112,7 +116,9 @@ const businessItems = computed(() => [
   { to: '/admin/salesmen', label: t('salesmanListMenu'), icon: LayoutList, view: 'list', target: 'salesmen' },
   { to: '/admin/salesmen?new=1', label: t('addSalesmanMenu'), icon: PlusCircle, view: 'new', target: 'salesmen' },
   { to: '/admin/customers', label: t('customersTab'), icon: Users, view: 'list', target: 'customers' },
-  { to: '/admin/customers?new=1', label: t('addCustomerMenu'), icon: PlusCircle, view: 'new', target: 'customers' }
+  { to: '/admin/customers?new=1', label: t('addCustomerMenu'), icon: PlusCircle, view: 'new', target: 'customers' },
+  { to: '/admin/suppliers', label: t('supplierListMenu'), icon: Truck, view: 'list', target: 'suppliers' },
+  { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' }
 ])
 
 const posItems = computed(() => [
@@ -128,7 +134,8 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/company') ||
   route.path.startsWith('/admin/branches') ||
   route.path.startsWith('/admin/salesmen') ||
-  route.path.startsWith('/admin/customers')
+  route.path.startsWith('/admin/customers') ||
+  route.path.startsWith('/admin/suppliers')
 )
 
 const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
