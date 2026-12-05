@@ -8,6 +8,14 @@ import {
 } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import { useAccountStore } from '~/stores/accounts'
+import {
+  ACCOUNT_LEVELS,
+  collectParentCodes,
+  expandAncestors,
+  hideCollapsed,
+  limitToLevel,
+  sortByCode
+} from '~/composables/useAccountTree'
 import AccountFormModal from '~/components/admin/AccountFormModal.vue'
 import type { Account, AccountInput } from '~/types/account'
 
@@ -27,44 +35,23 @@ onMounted(() => {
 })
 
 // Codes are hierarchical prefixes, so plain string order is tree order.
-const accounts = computed(() =>
-  [...store.accounts].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
-)
+const accounts = computed(() => sortByCode(store.accounts))
 
 function indent(level: number): string {
   return `${(level - 1) * 1.25}rem`
 }
 
-// Code length of the parent for each child level (codes are prefix-concatenated).
-const PARENT_CODE_LENGTH: Record<number, number> = { 2: 1, 3: 2, 4: 4 }
-
 const collapsedCodes = ref<Set<string>>(new Set())
+const levelFilter = ref<number | null>(null)
 
-/** Codes of rows that have at least one child in the current list. */
-const parentCodes = computed(() => {
-  const codes = new Set<string>()
-  for (const account of accounts.value) {
-    const length = PARENT_CODE_LENGTH[account.level]
-    if (length) codes.add(account.code.slice(0, length))
-  }
-  return codes
-})
+// The level filter truncates the tree: level 2 keeps levels 1–2, and so on.
+const treeAccounts = computed(() => limitToLevel(accounts.value, levelFilter.value))
+const parentCodes = computed(() => collectParentCodes(treeAccounts.value))
+const visibleAccounts = computed(() => hideCollapsed(treeAccounts.value, collapsedCodes.value))
 
-// A parent always precedes its descendants in code order, so one pass can hide
-// a collapsed parent's whole subtree.
-const visibleAccounts = computed(() => {
-  const hidden = new Set<string>()
-  const visible: Account[] = []
-  for (const account of accounts.value) {
-    const length = PARENT_CODE_LENGTH[account.level]
-    const parentCode = length ? account.code.slice(0, length) : ''
-    if (parentCode && (hidden.has(parentCode) || collapsedCodes.value.has(parentCode))) {
-      hidden.add(account.code)
-      continue
-    }
-    visible.push(account)
-  }
-  return visible
+// Changing the depth reopens everything, so the filtered tree is fully visible.
+watch(levelFilter, () => {
+  collapsedCodes.value = new Set()
 })
 
 function hasChildren(account: Account): boolean {
@@ -119,11 +106,7 @@ async function handleSave(payload: AccountInput) {
   try {
     const created = await store.createAccount(payload)
     // Expand any collapsed ancestor so the new row is actually visible.
-    const next = new Set(collapsedCodes.value)
-    for (const [level, length] of Object.entries(PARENT_CODE_LENGTH)) {
-      if (Number(level) <= created.level) next.delete(created.code.slice(0, length))
-    }
-    collapsedCodes.value = next
+    collapsedCodes.value = expandAncestors(collapsedCodes.value, created)
     modalOpen.value = false
     clearNewQuery()
   } catch (error) {
@@ -144,11 +127,21 @@ async function handleSave(payload: AccountInput) {
         </div>
         <div>
           <h2 class="font-black text-slate-900 text-sm sm:text-base leading-tight">{{ t('accountsTab') }}</h2>
-          <p class="text-[11px] text-slate-500">{{ accounts.length }} {{ t('items') }}</p>
+          <p class="text-[11px] text-slate-500">{{ treeAccounts.length }} {{ t('items') }}</p>
         </div>
       </div>
 
       <div class="flex items-center gap-2">
+        <select
+          v-model="levelFilter"
+          :aria-label="t('levelLabel')"
+          class="h-10 px-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-4 focus:ring-emerald-500/15 transition-all"
+        >
+          <option :value="null">{{ t('allLevels') }}</option>
+          <option v-for="level in ACCOUNT_LEVELS" :key="level" :value="level">
+            {{ t('levelLabel') }} {{ level }}
+          </option>
+        </select>
         <button
           @click="store.refreshAccounts()"
           :disabled="store.isLoading"
@@ -182,7 +175,7 @@ async function handleSave(payload: AccountInput) {
     </div>
 
     <!-- Account tree -->
-    <div v-if="accounts.length > 0" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+    <div v-if="treeAccounts.length > 0" class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div class="hidden sm:grid grid-cols-[minmax(0,1fr)_90px] gap-3 px-4 py-2.5 border-b border-slate-100 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-400">
         <span>{{ t('accountNameLabel') }}</span>
         <span class="text-center">{{ t('levelLabel') }}</span>

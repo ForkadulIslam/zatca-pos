@@ -261,7 +261,8 @@ const translations = {
     emptyAccounts: 'لا توجد حسابات بعد',
     emptyAccountsDesc: 'أضف الحسابات الرئيسية أولاً ثم أضف فروعها',
     expandTree: 'إظهار الحسابات الفرعية',
-    collapseTree: 'إخفاء الحسابات الفرعية'
+    collapseTree: 'إخفاء الحسابات الفرعية',
+    allLevels: 'كل المستويات'
   },
   en: {
     // App & Header
@@ -523,7 +524,8 @@ const translations = {
     emptyAccounts: 'No accounts yet',
     emptyAccountsDesc: 'Add the top-level accounts first, then their children',
     expandTree: 'Show child accounts',
-    collapseTree: 'Hide child accounts'
+    collapseTree: 'Hide child accounts',
+    allLevels: 'All levels'
   }
 }
 
