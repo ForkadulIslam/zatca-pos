@@ -55,9 +55,15 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-const productsGroupOpen = ref(false)
-const businessGroupOpen = ref(false)
-const posGroupOpen = ref(false)
+type NavGroup = 'pos' | 'products' | 'business'
+const openGroup = ref<NavGroup | null>(null)
+const posGroupOpen = computed(() => openGroup.value === 'pos')
+const productsGroupOpen = computed(() => openGroup.value === 'products')
+const businessGroupOpen = computed(() => openGroup.value === 'business')
+
+function toggleGroup(group: NavGroup) {
+  openGroup.value = openGroup.value === group ? null : group
+}
 
 function syncViewport() {
   isMobile.value = window.innerWidth < 1024
@@ -148,16 +154,7 @@ const inBusiness = computed(() =>
 
 const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
 
-// Submenus stay hidden by default and only open for the active group.
-watch(
-  () => route.path,
-  () => {
-    if (inCatalog.value) productsGroupOpen.value = true
-    if (inBusiness.value) businessGroupOpen.value = true
-    if (inPos.value) posGroupOpen.value = true
-  },
-  { immediate: true }
-)
+
 
 function isNavActive(item: { view: string, target: string }) {
   if (route.path !== `/admin/${item.target}`) return false
@@ -195,8 +192,8 @@ function handleLogout() {
             <Store class="w-5 h-5" />
           </div>
           <div class="min-w-0">
-            <p class="font-extrabold text-white text-sm leading-tight truncate">{{ t('manage') }}</p>
-            <p class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 truncate">{{ t('appName') }}</p>
+            <p class="font-extrabold text-white text-xs leading-tight truncate">{{ t('manage') }}</p>
+            <p class="text-[9px] font-bold uppercase tracking-widest text-emerald-300/80 truncate">{{ t('appName') }}</p>
           </div>
         </NuxtLink>
 
@@ -225,9 +222,9 @@ function handleLogout() {
         <!-- POS group -->
         <div class="pt-1">
           <button
-            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
             :class="inPos ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="posGroupOpen = !posGroupOpen"
+            @click="toggleGroup('pos')"
             :aria-expanded="posGroupOpen"
           >
             <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
@@ -251,7 +248,7 @@ function handleLogout() {
                   v-for="item in posItems"
                   :key="item.to"
                   :to="item.to"
-                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
                   :class="route.path === item.path
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
                     : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
@@ -267,9 +264,9 @@ function handleLogout() {
         <!-- Products group -->
         <div class="pt-1">
           <button
-            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
             :class="inCatalog ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="productsGroupOpen = !productsGroupOpen"
+            @click="toggleGroup('products')"
             :aria-expanded="productsGroupOpen"
           >
             <Package class="w-4 h-4 shrink-0 text-emerald-400" />
@@ -290,7 +287,7 @@ function handleLogout() {
                   v-for="item in catalogItems"
                   :key="item.to"
                   :to="item.to"
-                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
                   :class="isNavActive(item)
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
                     : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
@@ -306,9 +303,9 @@ function handleLogout() {
         <!-- Business setup group (company, branches, salesmen) -->
         <div class="pt-1">
           <button
-            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition-colors"
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
             :class="inBusiness ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="businessGroupOpen = !businessGroupOpen"
+            @click="toggleGroup('business')"
             :aria-expanded="businessGroupOpen"
           >
             <Building2 class="w-4 h-4 shrink-0 text-emerald-400" />
@@ -329,7 +326,7 @@ function handleLogout() {
                   v-for="item in businessItems"
                   :key="item.to"
                   :to="item.to"
-                  class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors border"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
                   :class="isNavActive(item)
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
                     : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
