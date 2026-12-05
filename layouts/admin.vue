@@ -23,7 +23,8 @@ import {
   Truck,
   Monitor,
   FileBarChart,
-  KeyRound
+  KeyRound,
+  BookOpen
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -97,6 +98,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/suppliers')) {
     return route.query.new === '1' ? t('addSupplier') : t('suppliersTab')
   }
+  if (route.path.startsWith('/admin/accounts')) {
+    return route.query.new === '1' ? t('addAccount') : t('accountsTab')
+  }
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
@@ -119,7 +123,9 @@ const businessItems = computed(() => [
   { to: '/admin/customers', label: t('customersTab'), icon: Users, view: 'list', target: 'customers' },
   { to: '/admin/customers?new=1', label: t('addCustomerMenu'), icon: PlusCircle, view: 'new', target: 'customers' },
   { to: '/admin/suppliers', label: t('supplierListMenu'), icon: Truck, view: 'list', target: 'suppliers' },
-  { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' }
+  { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' },
+  { to: '/admin/accounts', label: t('accountListMenu'), icon: BookOpen, view: 'list', target: 'accounts' },
+  { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' }
 ])
 
 const posItems = computed(() => [
@@ -136,7 +142,8 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/branches') ||
   route.path.startsWith('/admin/salesmen') ||
   route.path.startsWith('/admin/customers') ||
-  route.path.startsWith('/admin/suppliers')
+  route.path.startsWith('/admin/suppliers') ||
+  route.path.startsWith('/admin/accounts')
 )
 
 const inPos = computed(() => route.path.startsWith('/admin/pos-report'))

@@ -245,7 +245,21 @@ const translations = {
     emptySuppliersDesc: 'أضف أول مورد لبدء تسجيل المشتريات',
     confirmDeleteSupplier: 'هل تريد حذف هذا المورد؟',
     supplierNameLabel: 'اسم المورد',
-    supplierCodeLabel: 'رمز المورد'
+    supplierCodeLabel: 'رمز المورد',
+
+    // Admin (chart of accounts)
+    accountsTab: 'دليل الحسابات',
+    accountListMenu: 'شجرة الحسابات',
+    addAccountMenu: 'إضافة حساب',
+    addAccount: 'حساب جديد',
+    accountCodeLabel: 'رمز الحساب',
+    accountNameLabel: 'اسم الحساب',
+    parentAccountLabel: 'الحساب الأب',
+    noParentLevel1: 'بدون أب — المستوى 1',
+    levelLabel: 'المستوى',
+    accountCodeHint: 'أرقام فقط. عند اختيار حساب أب يجب أن يبدأ الرمز برمز الأب ويكون أطول منه.',
+    emptyAccounts: 'لا توجد حسابات بعد',
+    emptyAccountsDesc: 'أضف الحسابات الرئيسية أولاً ثم أضف فروعها'
   },
   en: {
     // App & Header
@@ -491,7 +505,21 @@ const translations = {
     emptySuppliersDesc: 'Add your first supplier to start recording purchases',
     confirmDeleteSupplier: 'Delete this supplier?',
     supplierNameLabel: 'Supplier name',
-    supplierCodeLabel: 'Supplier code'
+    supplierCodeLabel: 'Supplier code',
+
+    // Admin (chart of accounts)
+    accountsTab: 'Chart of Accounts',
+    accountListMenu: 'Account Tree',
+    addAccountMenu: 'Add Account',
+    addAccount: 'New Account',
+    accountCodeLabel: 'Account code',
+    accountNameLabel: 'Account name',
+    parentAccountLabel: 'Parent account',
+    noParentLevel1: 'No parent — level 1',
+    levelLabel: 'Level',
+    accountCodeHint: 'Digits only. With a parent selected, the code must start with the parent code and be longer.',
+    emptyAccounts: 'No accounts yet',
+    emptyAccountsDesc: 'Add the top-level accounts first, then their children'
   }
 }
 
