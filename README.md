@@ -108,7 +108,9 @@ Main endpoints:
 | `POST` | `/api/categories` | Create a category |
 | `PATCH` | `/api/categories/:id` | Update a category |
 | `DELETE` | `/api/categories/:id` | Delete a category that has no products |
-| `POST` | `/api/auth/login` | Login with `{ pin }` or `{ email, password }` |
+| `POST` | `/api/auth/login/company` | Company admin login with `{ login_id, password }` |
+| `POST` | `/api/auth/login/salesman` | Salesman login with `{ code, password }` |
+| `POST` | `/api/auth/change-password` | Bearer-authenticated password change with `{ current_password, new_password }` |
 | `GET` | `/api/invoices` | Sales history |
 | `POST` | `/api/invoices` | Complete a sale |
 

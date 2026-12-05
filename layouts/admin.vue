@@ -22,7 +22,8 @@ import {
   Users,
   Truck,
   Monitor,
-  FileBarChart
+  FileBarChart,
+  KeyRound
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -343,6 +344,14 @@ function handleLogout() {
         >
           <component :is="isRtl ? ArrowRight : ArrowLeft" class="w-4 h-4 shrink-0" />
           <span>{{ t('backToPos') }}</span>
+        </NuxtLink>
+
+        <NuxtLink
+          to="/change-password"
+          class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+        >
+          <KeyRound class="w-4 h-4 shrink-0 text-emerald-400" />
+          <span>{{ t('changePasswordMenu') }}</span>
         </NuxtLink>
 
         <div v-if="authStore.user" class="flex items-center gap-2.5 px-2 py-1.5">

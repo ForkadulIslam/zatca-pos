@@ -8,7 +8,8 @@ import {
   Clock,
   Maximize2,
   Inbox,
-  Package
+  Package,
+  KeyRound
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -142,6 +143,16 @@ function toggleFullscreen() {
         <span class="hidden lg:inline ms-1.5">{{ isRtl ? 'إدارة' : 'Manage' }}</span>
       </NuxtLink>
 
+      <!-- Change Password -->
+      <NuxtLink
+        to="/change-password"
+        class="flex items-center justify-center h-9 sm:h-auto px-2.5 sm:px-3 py-1.5 text-xs font-bold text-slate-100 bg-white/10 hover:bg-white/20 rounded-xl transition-colors border border-white/15"
+        :title="t('changePasswordMenu')"
+      >
+        <KeyRound class="w-4 h-4 text-emerald-400" />
+        <span class="hidden lg:inline ms-1.5">{{ t('changePasswordMenu') }}</span>
+      </NuxtLink>
+
       <!-- Language Switcher -->
       <button
         @click="toggleLanguage"
@@ -224,6 +235,14 @@ function toggleFullscreen() {
               <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
               {{ t('online') }}
             </div>
+
+            <NuxtLink
+              to="/change-password"
+              class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-200 bg-white/10 hover:bg-white/20 transition-colors"
+            >
+              <KeyRound class="w-3.5 h-3.5 text-emerald-400" />
+              <span>{{ t('changePasswordMenu') }}</span>
+            </NuxtLink>
           </div>
         </div>
       </div>

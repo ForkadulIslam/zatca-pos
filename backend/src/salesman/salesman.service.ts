@@ -47,7 +47,8 @@ export class SalesmanService {
       const created = await this.salesmen.save(
         this.salesmen.create({
           ...dto,
-          password: dto.password ? hashPassword(dto.password) : null,
+          // The DTO defaults `password` to `DEFAULT_SALESMAN_PASSWORD`.
+          password: hashPassword(dto.password),
         }),
       );
       // Re-read so the password hash never lands in an API response.

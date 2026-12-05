@@ -3,12 +3,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { DEFAULT_SALESMAN_PASSWORD } from './../src/salesman/dto/salesman.dto.js';
 
 describe('Bakala POS API (e2e)', () => {
   let app: INestApplication<App>;
 
   // Unique per run: company/branch/salesman codes are unique in the database.
   const suffix = String(Date.now()).slice(-8);
+  let companyId: number;
+  let companyLoginId: string;
+  let companyVat: string;
+  let branchId: number;
   let salesmanId: number;
   let salesmanCode: string;
   let seedProductId: number;
@@ -23,11 +28,15 @@ describe('Bakala POS API (e2e)', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
 
+    // Unique per run: VAT, custom ID and login ID are unique in the database.
+    companyLoginId = `company-${suffix}`;
+    companyVat = `3${suffix}000000`;
+
     const company = await request(app.getHttpServer())
       .post('/api/companies')
       .send({
         name: 'Test Company',
-        vat_number: '300078912300003',
+        vat_number: companyVat,
         crn: `CRN-${suffix}`,
         custom_id: `CUS-${suffix}`,
         model: 'Retail',
@@ -38,10 +47,11 @@ describe('Bakala POS API (e2e)', () => {
         building: '12',
         postal: '12345',
         plot: '7',
-        login_id: `company-${suffix}`,
+        login_id: companyLoginId,
         password: 'test-password',
       })
       .expect(201);
+    companyId = company.body.id;
 
     const branch = await request(app.getHttpServer())
       .post('/api/branches')
@@ -52,6 +62,7 @@ describe('Bakala POS API (e2e)', () => {
         location: 'Riyadh',
       })
       .expect(201);
+    branchId = branch.body.id;
 
     salesmanCode = `SM-${suffix}`;
     const salesman = await request(app.getHttpServer())
@@ -113,6 +124,7 @@ describe('Bakala POS API (e2e)', () => {
       subtotal: 10.43,
       tax_amount: 1.57,
       grand_total: 12,
+      // The invoice snapshots the fixed business VAT, not the tenant company's.
       vat_number: '300078912300003',
       payment: { method: 'cash', cash_tendered: 20, cash_change: 8 },
     });
@@ -187,5 +199,115 @@ describe('Bakala POS API (e2e)', () => {
     await request(app.getHttpServer()).delete(`/api/products/${created.body.id}`).expect(204);
     await request(app.getHttpServer()).delete(`/api/categories/${category.body.id}`).expect(204);
     await request(app.getHttpServer()).get(`/api/products/${created.body.id}`).expect(404);
+  });
+
+  it('rejects a change-password request without a bearer token', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/change-password')
+      .send({ current_password: 'test-password', new_password: 'next-password' })
+      .expect(401);
+  });
+
+  it('changes the company admin password only with the current password', async () => {
+    const auth = await request(app.getHttpServer())
+      .post('/api/auth/login/company')
+      .send({ login_id: companyLoginId, password: 'test-password' })
+      .expect(200);
+    const authorization = `Bearer ${auth.body.access_token}`;
+
+    await request(app.getHttpServer())
+      .post('/api/auth/change-password')
+      .set('Authorization', authorization)
+      .send({ current_password: 'wrong-password', new_password: 'next-password' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/change-password')
+      .set('Authorization', authorization)
+      .send({ current_password: 'test-password', new_password: 'next-password' })
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login/company')
+      .send({ login_id: companyLoginId, password: 'next-password' })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login/company')
+      .send({ login_id: companyLoginId, password: 'test-password' })
+      .expect(401);
+  });
+
+  it('changes the salesman password only with the current password', async () => {
+    const auth = await request(app.getHttpServer())
+      .post('/api/auth/login/salesman')
+      .send({ code: salesmanCode, password: 'salesman-password' })
+      .expect(200);
+    const authorization = `Bearer ${auth.body.access_token}`;
+
+    await request(app.getHttpServer())
+      .post('/api/auth/change-password')
+      .set('Authorization', authorization)
+      .send({ current_password: 'wrong-password', new_password: 'salesman-password-2' })
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/change-password')
+      .set('Authorization', authorization)
+      .send({ current_password: 'salesman-password', new_password: 'salesman-password-2' })
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login/salesman')
+      .send({ code: salesmanCode, password: 'salesman-password-2' })
+      .expect(200);
+  });
+
+  it('keeps the salesman password on an update that omits it', async () => {
+    const code = `SM-PWD-${suffix}`;
+    const created = await request(app.getHttpServer())
+      .post('/api/salesmen')
+      .send({
+        company_id: companyId,
+        branch_id: branchId,
+        code,
+        name: 'Stable Cashier',
+        phone: '0555555557',
+        password: 'stable-password',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/api/salesmen/${created.body.id}`)
+      .send({ name: 'Renamed Cashier' })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login/salesman')
+      .send({ code, password: 'stable-password' })
+      .expect(200);
+
+    await request(app.getHttpServer()).delete(`/api/salesmen/${created.body.id}`).expect(204);
+  });
+
+  it('creates a salesman with the default password when none is supplied', async () => {
+    const code = `SM-DEF-${suffix}`;
+    const created = await request(app.getHttpServer())
+      .post('/api/salesmen')
+      .send({
+        company_id: companyId,
+        branch_id: branchId,
+        code,
+        name: 'Default Cashier',
+        phone: '0555555556',
+      })
+      .expect(201);
+
+    await request(app.getHttpServer())
+      .post('/api/auth/login/salesman')
+      .send({ code, password: DEFAULT_SALESMAN_PASSWORD })
+      .expect(200);
+
+    await request(app.getHttpServer()).delete(`/api/salesmen/${created.body.id}`).expect(204);
   });
 });

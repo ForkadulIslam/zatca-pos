@@ -10,6 +10,10 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
 import {
+  changePasswordSchema,
+  type ChangePasswordDto,
+} from './dto/change-password.dto.js';
+import {
   companyLoginSchema,
   salesmanLoginSchema,
   type CompanyLoginDto,
@@ -33,6 +37,20 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   loginSalesman(@Body({ schema: salesmanLoginSchema }) body: SalesmanLoginDto) {
     return this.authService.loginSalesman(body);
+  }
+
+  /**
+   * Changes the signed-in company admin's or salesman's password. The bearer
+   * token says which row to update; `current_password` must match first.
+   */
+  @Post('change-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard)
+  changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body({ schema: changePasswordSchema }) body: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(request.user, body);
   }
 
   /** Echoes the claims of the bearer token, useful for session restore. */

@@ -129,6 +129,21 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * Replaces the signed-in account's password through
+   * `POST /api/auth/change-password`, which also verifies the current one.
+   */
+  async function changePassword(
+    currentPassword: string,
+    newPassword: string
+  ): Promise<void> {
+    const { post } = useApi()
+    await post('/auth/change-password', {
+      current_password: currentPassword,
+      new_password: newPassword
+    })
+  }
+
+  /**
    * Validates the stored bearer token against `GET /api/auth/me`.
    * Clears the local session if the backend rejects the token with 401/403.
    */
@@ -190,6 +205,7 @@ export const useAuthStore = defineStore('auth', () => {
     isSalesman,
     loginSalesman,
     loginCompany,
+    changePassword,
     restoreSession,
     logout
   }
