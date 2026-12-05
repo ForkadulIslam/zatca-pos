@@ -6,7 +6,7 @@ export const companyLoginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 
-/** Salesman login: the `saler_info.code` plus its password. */
+/** Salesman login: the `salesman_info.code` plus its password. */
 export const salesmanLoginSchema = z.object({
   code: z.string().trim().min(1).max(32),
   password: z.string().min(1).max(128),

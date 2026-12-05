@@ -17,7 +17,7 @@ import { Company } from '../company/company.entity.js';
  * `code` is unique per company and doubles as the login ID for the POS;
  * `password` holds its scrypt hash and is never selected by default.
  */
-@Entity('saler_info')
+@Entity('salesman_info')
 @Index(['company_id', 'code'], { unique: true })
 export class Salesman {
   @PrimaryGeneratedColumn()

@@ -28,7 +28,7 @@ export class AuthController {
     return this.authService.loginCompany(body);
   }
 
-  /** Salesman login (`saler_info.code` + password). */
+  /** Salesman login (`salesman_info.code` + password). */
   @Post('login/salesman')
   @HttpCode(HttpStatus.OK)
   loginSalesman(@Body({ schema: salesmanLoginSchema }) body: SalesmanLoginDto) {
