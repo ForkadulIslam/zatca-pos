@@ -3,12 +3,13 @@ import {
   Plus,
   BookOpen,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  ChevronRight
 } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import { useAccountStore } from '~/stores/accounts'
 import AccountFormModal from '~/components/admin/AccountFormModal.vue'
-import type { AccountInput } from '~/types/account'
+import type { Account, AccountInput } from '~/types/account'
 
 definePageMeta({ layout: 'admin' })
 
@@ -32,6 +33,53 @@ const accounts = computed(() =>
 
 function indent(level: number): string {
   return `${(level - 1) * 1.25}rem`
+}
+
+// Code length of the parent for each child level (codes are prefix-concatenated).
+const PARENT_CODE_LENGTH: Record<number, number> = { 2: 1, 3: 2, 4: 4 }
+
+const collapsedCodes = ref<Set<string>>(new Set())
+
+/** Codes of rows that have at least one child in the current list. */
+const parentCodes = computed(() => {
+  const codes = new Set<string>()
+  for (const account of accounts.value) {
+    const length = PARENT_CODE_LENGTH[account.level]
+    if (length) codes.add(account.code.slice(0, length))
+  }
+  return codes
+})
+
+// A parent always precedes its descendants in code order, so one pass can hide
+// a collapsed parent's whole subtree.
+const visibleAccounts = computed(() => {
+  const hidden = new Set<string>()
+  const visible: Account[] = []
+  for (const account of accounts.value) {
+    const length = PARENT_CODE_LENGTH[account.level]
+    const parentCode = length ? account.code.slice(0, length) : ''
+    if (parentCode && (hidden.has(parentCode) || collapsedCodes.value.has(parentCode))) {
+      hidden.add(account.code)
+      continue
+    }
+    visible.push(account)
+  }
+  return visible
+})
+
+function hasChildren(account: Account): boolean {
+  return parentCodes.value.has(account.code)
+}
+
+function isCollapsed(account: Account): boolean {
+  return collapsedCodes.value.has(account.code)
+}
+
+function toggleCollapsed(account: Account) {
+  const next = new Set(collapsedCodes.value)
+  if (next.has(account.code)) next.delete(account.code)
+  else next.add(account.code)
+  collapsedCodes.value = next
 }
 
 function openCreate() {
@@ -69,7 +117,13 @@ async function handleSave(payload: AccountInput) {
   submitting.value = true
   modalError.value = ''
   try {
-    await store.createAccount(payload)
+    const created = await store.createAccount(payload)
+    // Expand any collapsed ancestor so the new row is actually visible.
+    const next = new Set(collapsedCodes.value)
+    for (const [level, length] of Object.entries(PARENT_CODE_LENGTH)) {
+      if (Number(level) <= created.level) next.delete(created.code.slice(0, length))
+    }
+    collapsedCodes.value = next
     modalOpen.value = false
     clearNewQuery()
   } catch (error) {
@@ -135,14 +189,27 @@ async function handleSave(payload: AccountInput) {
       </div>
 
       <div
-        v-for="account in accounts"
+        v-for="account in visibleAccounts"
         :key="account.id"
         class="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_90px] items-center gap-3 px-4 py-2 border-b border-slate-50 last:border-b-0"
         :class="account.level === 1 ? 'bg-slate-50/60' : 'hover:bg-emerald-50/40'"
       >
         <div class="min-w-0 flex items-center gap-2" :style="{ paddingInlineStart: indent(account.level) }">
+          <button
+            v-if="hasChildren(account)"
+            type="button"
+            @click="toggleCollapsed(account)"
+            class="shrink-0 w-5 h-5 rounded-md flex items-center justify-center text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+            :title="isCollapsed(account) ? t('expandTree') : t('collapseTree')"
+          >
+            <ChevronRight
+              class="w-3.5 h-3.5 transition-transform"
+              :class="isCollapsed(account) ? '' : 'rotate-90'"
+            />
+          </button>
+          <span v-else class="shrink-0 w-5" />
           <span
-            class="shrink-0 font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md border"
+            class="shrink-0 font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded-md border"
             :class="account.level === 1
               ? 'bg-emerald-600 text-white border-emerald-600'
               : 'bg-slate-100 text-slate-600 border-slate-200'"
@@ -150,7 +217,7 @@ async function handleSave(payload: AccountInput) {
             {{ account.code }}
           </span>
           <span
-            class="truncate text-sm"
+            class="truncate text-xs"
             :class="account.level === 1 ? 'font-black text-slate-900' : 'font-semibold text-slate-700'"
           >
             {{ account.account }}
@@ -158,7 +225,7 @@ async function handleSave(payload: AccountInput) {
         </div>
 
         <div class="flex justify-end sm:justify-center">
-          <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-500">
+          <span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full border border-slate-200 bg-white text-slate-500">
             {{ t('levelLabel') }} {{ account.level }}
           </span>
         </div>

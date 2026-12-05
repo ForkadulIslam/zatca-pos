@@ -259,7 +259,9 @@ const translations = {
     levelLabel: 'المستوى',
     accountCodeHint: 'أرقام فقط. عند اختيار حساب أب يجب أن يبدأ الرمز برمز الأب ويكون أطول منه.',
     emptyAccounts: 'لا توجد حسابات بعد',
-    emptyAccountsDesc: 'أضف الحسابات الرئيسية أولاً ثم أضف فروعها'
+    emptyAccountsDesc: 'أضف الحسابات الرئيسية أولاً ثم أضف فروعها',
+    expandTree: 'إظهار الحسابات الفرعية',
+    collapseTree: 'إخفاء الحسابات الفرعية'
   },
   en: {
     // App & Header
@@ -519,7 +521,9 @@ const translations = {
     levelLabel: 'Level',
     accountCodeHint: 'Digits only. With a parent selected, the code must start with the parent code and be longer.',
     emptyAccounts: 'No accounts yet',
-    emptyAccountsDesc: 'Add the top-level accounts first, then their children'
+    emptyAccountsDesc: 'Add the top-level accounts first, then their children',
+    expandTree: 'Show child accounts',
+    collapseTree: 'Hide child accounts'
   }
 }
 
