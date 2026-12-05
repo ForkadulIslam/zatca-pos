@@ -143,6 +143,7 @@ export class InvoicesService {
       // The legacy snapshot columns are 120 chars wide; branch/salesman names are 180.
       cashier_name_en: salesman.name.slice(0, 120),
       cashier_name_ar: salesman.name.slice(0, 120),
+      branch_id: salesman.branch_id,
       branch_name_en: branch.name.slice(0, 120),
       branch_name_ar: branch.name.slice(0, 120),
       vat_number: BUSINESS.vatNumber,

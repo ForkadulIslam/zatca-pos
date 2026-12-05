@@ -58,6 +58,11 @@ export class InvoiceEntity {
   @Column({ type: 'varchar', length: 120 })
   cashier_name_ar: string;
 
+  /** Branch the selling salesman belongs to, snapshotted at sale time. */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  branch_id: number | null;
+
   @Column({ type: 'varchar', length: 120 })
   branch_name_en: string;
 
