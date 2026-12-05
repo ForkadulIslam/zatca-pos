@@ -19,7 +19,7 @@ export function useApi() {
 
   function request<T>(
     path: string,
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     options: { query?: Query; body?: Body } = {}
   ): Promise<T> {
     return $fetch<T>(path, {
@@ -38,6 +38,10 @@ export function useApi() {
     return request<T>(path, 'POST', { body })
   }
 
+  function put<T>(path: string, body?: Body): Promise<T> {
+    return request<T>(path, 'PUT', { body })
+  }
+
   function patch<T>(path: string, body?: Body): Promise<T> {
     return request<T>(path, 'PATCH', { body })
   }
@@ -46,7 +50,7 @@ export function useApi() {
     return request<T>(path, 'DELETE')
   }
 
-  return { apiBase, get, post, patch, del }
+  return { apiBase, get, post, put, patch, del }
 }
 
 /**

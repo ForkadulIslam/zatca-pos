@@ -146,9 +146,14 @@ async function processPayment() {
   if (!created) return
 
   isSuccess.value = true
-  successMessage.value = isRtl.value
-    ? `تم حفظ الفاتورة ${created.invoice_number} بنجاح`
-    : `Invoice ${created.invoice_number} saved successfully`
+  const isEditingSale = cartStore.editingInvoice !== null
+  successMessage.value = isEditingSale
+    ? (isRtl.value
+        ? `تم تحديث الفاتورة ${created.invoice_number} بنجاح`
+        : `Invoice ${created.invoice_number} updated successfully`)
+    : (isRtl.value
+        ? `تم حفظ الفاتورة ${created.invoice_number} بنجاح`
+        : `Invoice ${created.invoice_number} saved successfully`)
 
   // Briefly surface the success state before handing off to the receipt.
   await new Promise(resolve => setTimeout(resolve, 1200))
@@ -158,15 +163,22 @@ async function processPayment() {
 // Reset state when opening
 watch(() => props.isOpen, (open) => {
   if (open) {
-    selectedMethod.value = 'cash'
-    cashTendered.value = totalPayable.value.toFixed(2) // Default to exact cash
-    splitCashPart.value = ''
+    // An edited invoice reopens with the payment values it was saved with.
+    const editing = cartStore.editingInvoice
+    selectedMethod.value = editing?.payment.method ?? 'cash'
+    cashTendered.value = (editing?.payment.cash_tendered ?? totalPayable.value).toFixed(2)
+    splitCashPart.value = editing?.payment.cash_amount?.toFixed(2) ?? ''
+    cardAuthRef.value = editing?.payment.card_ref
+      ?? 'MADA-' + Math.floor(100000 + Math.random() * 900000)
     submitError.value = null
     isSubmitting.value = false
     isSuccess.value = false
     successMessage.value = ''
-    cardAuthRef.value = 'MADA-' + Math.floor(100000 + Math.random() * 900000)
     ensureSalesmenLoaded()
+    // Editing keeps the cashier who made the sale unless the admin changes it.
+    if (editing && authStore.isCompany) {
+      selectedSalesmanId.value = editing.cashier_id
+    }
   }
 })
 
@@ -207,7 +219,7 @@ onUnmounted(() => {
             <Receipt class="w-5 h-5" />
           </div>
           <div>
-            <h2 class="text-lg font-bold">{{ t('checkoutTitle') }}</h2>
+            <h2 class="text-lg font-bold">{{ cartStore.editingInvoice ? t('editInvoice') : t('checkoutTitle') }}</h2>
             <p class="text-xs text-slate-400">
               {{ cartStore.summary.itemCount }} {{ t('items') }} • {{ isRtl ? 'فاتورة ضريبية مبسطة' : 'Simplified Tax Invoice' }}
             </p>
@@ -232,7 +244,9 @@ onUnmounted(() => {
           <Check class="w-10 h-10" />
         </div>
         <h3 class="text-xl font-black text-slate-900 mb-1">
-          {{ isRtl ? 'تمت عملية البيع بنجاح' : 'Sale Completed Successfully' }}
+          {{ cartStore.editingInvoice
+            ? (isRtl ? 'تم تحديث الفاتورة' : 'Invoice Updated')
+            : (isRtl ? 'تمت عملية البيع بنجاح' : 'Sale Completed Successfully') }}
         </h3>
         <p class="text-sm text-slate-500 font-medium">
           {{ successMessage }}
@@ -508,7 +522,11 @@ onUnmounted(() => {
               class="w-full h-14 bg-gradient-to-r from-brand-600 to-brand-700 hover:from-brand-500 hover:to-brand-600 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl font-black text-base shadow-lg shadow-brand-600/30 transition-all flex items-center justify-center space-x-2 rtl:space-x-reverse"
             >
               <Receipt class="w-5 h-5" />
-              <span>{{ isSubmitting ? (isRtl ? 'جارٍ حفظ الفاتورة...' : 'Saving invoice...') : t('completeSale') }}</span>
+              <span>
+                {{ isSubmitting
+                  ? (isRtl ? 'جارٍ حفظ الفاتورة...' : 'Saving invoice...')
+                  : (cartStore.editingInvoice ? t('updateInvoice') : t('completeSale')) }}
+              </span>
               <CornerDownLeft v-if="!isSubmitting" class="w-4 h-4 text-brand-200" />
             </button>
 

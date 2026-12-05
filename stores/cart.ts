@@ -1,11 +1,14 @@
 import { defineStore } from 'pinia'
 import type { Product } from '~/types/product'
 import type { CartItem, CartSummary } from '~/types/cart'
+import type { ServerInvoice } from '~/types/order'
 import { calculateCartTotals, formatVatRates, fromCents, toCents } from '~/utils/money'
 
 export const useCartStore = defineStore('cart', () => {
   const items = ref<CartItem[]>([])
   const cartDiscount = ref<number>(0) // Overall order discount in SAR
+  /** The saved POS invoice being edited, or null for a new sale. */
+  const editingInvoice = ref<ServerInvoice | null>(null)
   const heldCarts = ref<{ id: string; timestamp: string; items: CartItem[]; label: string }[]>([])
 
   // Summary calculations
@@ -104,9 +107,27 @@ export const useCartStore = defineStore('cart', () => {
     cartDiscount.value = Math.min(requested, summary.value.grossTotal)
   }
 
+  /**
+   * Loads a saved POS invoice into the cart so the POS screen edits it in
+   * place. Each stored line discount already includes its share of the order
+   * discount, so leaving the order discount at zero keeps every total intact.
+   */
+  function loadInvoiceForEdit(invoice: ServerInvoice) {
+    items.value = invoice.items.map(line => ({
+      id: line.product.id,
+      product: line.product,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      discount_amount: line.discount_amount
+    }))
+    cartDiscount.value = 0
+    editingInvoice.value = invoice
+  }
+
   function clearCart() {
     items.value = []
     cartDiscount.value = 0
+    editingInvoice.value = null
   }
 
   function holdCart() {
@@ -136,6 +157,7 @@ export const useCartStore = defineStore('cart', () => {
   return {
     items,
     cartDiscount,
+    editingInvoice,
     heldCarts,
     summary,
     vatLabel,
@@ -147,6 +169,7 @@ export const useCartStore = defineStore('cart', () => {
     setItemDiscount,
     setOrderDiscount,
     clearCart,
+    loadInvoiceForEdit,
     holdCart,
     recallCart
   }

@@ -275,6 +275,21 @@ export class CatalogService implements OnApplicationBootstrap {
     }
   }
 
+  /** Puts units back on the shelf when an edited sale no longer sells them. */
+  async increaseStock(
+    productId: number,
+    quantity: number,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const repository = manager ? manager.getRepository(Product) : this.products;
+    await repository
+      .createQueryBuilder()
+      .update(Product)
+      .set({ stock_quantity: () => 'stock_quantity + :quantity' })
+      .where('id = :productId', { productId, quantity })
+      .execute();
+  }
+
   private async findCategoryOrFail(id: number): Promise<Category> {
     const category = await this.categories.findOneBy({ id });
     if (!category) {

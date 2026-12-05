@@ -29,3 +29,8 @@ export const createInvoiceSchema = z.object({
 });
 
 export type CreateInvoiceDto = z.infer<typeof createInvoiceSchema>;
+
+/** Editing never changes where the sale happened (`invoice_type`). */
+export const updateInvoiceSchema = createInvoiceSchema.omit({ invoice_type: true });
+
+export type UpdateInvoiceDto = z.infer<typeof updateInvoiceSchema>;

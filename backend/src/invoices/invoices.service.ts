@@ -7,7 +7,9 @@ import { CatalogService } from '../catalog/catalog.service.js';
 import { BUSINESS } from '../common/business.js';
 import { fromCents, splitInclusiveVat, toCents } from '../common/money.js';
 import { SalesmanService } from '../salesman/salesman.service.js';
-import type { CreateInvoiceDto } from './dto/create-invoice.dto.js';
+import type { Branch } from '../branch/branch.entity.js';
+import type { CreateInvoiceDto, UpdateInvoiceDto } from './dto/create-invoice.dto.js';
+import type { Salesman } from '../salesman/salesman.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
 import type { Invoice, InvoiceLine, PaymentDetails } from './invoice.types.js';
@@ -15,6 +17,31 @@ import { buildZatcaQrPayload } from './zatca-qr.js';
 
 /** Shown on receipts for anonymous sales (`customer_id` NULL). */
 const WALK_IN_CUSTOMER = 'Walk-in Customer';
+
+/** The parts of an invoice payload that decide its prices and payment. */
+type InvoiceInput = Pick<CreateInvoiceDto, 'items' | 'order_discount_amount' | 'payment'>;
+
+interface PricedLine {
+  product: ProductRecord;
+  quantity: number;
+  itemDiscountCents: number;
+  grossCents: number;
+  orderShareCents: number;
+  taxableCents: number;
+  netCents: number;
+  taxCents: number;
+}
+
+/** A cart priced from the catalog, ready to be written as header and lines. */
+interface PricedInvoice {
+  pricedLines: PricedLine[];
+  stockNeeded: Map<number, number>;
+  subtotalCents: number;
+  taxCents: number;
+  grandCents: number;
+  discountCents: number;
+  payment: PaymentDetails;
+}
 
 @Injectable()
 export class InvoicesService {
@@ -75,8 +102,101 @@ export class InvoicesService {
   async create(dto: CreateInvoiceDto): Promise<Invoice> {
     const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
     const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+    const priced = await this.priceInvoice(dto);
 
-    // Prices always come from the catalog, never from the client.
+    for (const [productId, quantity] of priced.stockNeeded) {
+      await this.catalogService.assertStockAvailable(productId, quantity);
+    }
+
+    const createdAt = new Date();
+    const invoiceNumber = await this.nextInvoiceNumber(createdAt);
+
+    const header: Omit<InvoiceEntity, 'id'> = {
+      invoice_number: invoiceNumber,
+      invoice_type: dto.invoice_type,
+      created_at: createdAt,
+      customer_id: dto.customer_id?.trim() || null,
+      customer_name: dto.customer_name?.trim() || null,
+      ...this.salesSnapshot(salesman, branch),
+      ...this.totalsSnapshot(priced),
+      qr_code_data: this.buildQrPayload(createdAt, priced),
+    };
+
+    const detailRows = this.buildDetailRows(priced.pricedLines);
+
+    // Stock, header and lines commit together: a half-written sale cannot leak.
+    return this.dataSource.transaction(async (manager) => {
+      for (const [productId, quantity] of priced.stockNeeded) {
+        await this.catalogService.decreaseStock(productId, quantity, manager);
+      }
+      const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
+      const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
+      await manager.getRepository(InvoiceDetailEntity).insert(rows);
+      return this.toRecord(savedHeader, rows);
+    });
+  }
+
+  /**
+   * Re-prices a saved POS sale from the catalog. The invoice number and sale
+   * time never change; only the cart, the salesman and the payment can.
+   * Stock moves by the difference between the old and new quantities, so an
+   * unchanged edit touches no stock at all.
+   */
+  async update(id: number, dto: UpdateInvoiceDto): Promise<Invoice> {
+    const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
+    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+    const priced = await this.priceInvoice(dto);
+    const detailRows = this.buildDetailRows(priced.pricedLines);
+
+    return this.dataSource.transaction(async (manager) => {
+      const invoices = manager.getRepository(InvoiceEntity);
+      const header = await invoices.findOne({
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!header) {
+        throw new NotFoundException(`Invoice ${id} was not found`);
+      }
+      if (header.invoice_type !== 'POS') {
+        throw new BadRequestException('Only POS invoices can be edited');
+      }
+
+      const soldBefore = new Map<number, number>();
+      const previous = await manager
+        .getRepository(InvoiceDetailEntity)
+        .find({ where: { invoice_id: id } });
+      for (const line of previous) {
+        soldBefore.set(line.product_id, (soldBefore.get(line.product_id) ?? 0) + line.quantity);
+      }
+
+      const touchedProducts = new Set([...soldBefore.keys(), ...priced.stockNeeded.keys()]);
+      for (const productId of touchedProducts) {
+        const delta =
+          (priced.stockNeeded.get(productId) ?? 0) - (soldBefore.get(productId) ?? 0);
+        if (delta > 0) {
+          await this.catalogService.decreaseStock(productId, delta, manager);
+        } else if (delta < 0) {
+          await this.catalogService.increaseStock(productId, -delta, manager);
+        }
+      }
+
+      Object.assign(header, this.salesSnapshot(salesman, branch), this.totalsSnapshot(priced));
+      // The QR code stays signed against the original sale time and number.
+      header.qr_code_data = this.buildQrPayload(header.created_at, priced);
+      const savedHeader = await invoices.save(header);
+
+      await manager.getRepository(InvoiceDetailEntity).delete({ invoice_id: id });
+      const rows = detailRows.map((row) => ({ ...row, invoice_id: id }));
+      await manager.getRepository(InvoiceDetailEntity).insert(rows);
+      return this.toRecord(savedHeader, rows);
+    });
+  }
+
+  /**
+   * Prices a cart from the catalog and validates its payment before any write.
+   * Checkout and invoice editing share this so totals cannot drift apart.
+   */
+  private async priceInvoice(dto: InvoiceInput): Promise<PricedInvoice> {
     const lines = await Promise.all(
       dto.items.map(async (item) => {
         const product = await this.catalogService.findByIdOrFail(item.product_id);
@@ -92,9 +212,6 @@ export class InvoicesService {
     const stockNeeded = new Map<number, number>();
     for (const { product, quantity } of lines) {
       stockNeeded.set(product.id, (stockNeeded.get(product.id) ?? 0) + quantity);
-    }
-    for (const [productId, quantity] of stockNeeded) {
-      await this.catalogService.assertStockAvailable(productId, quantity);
     }
 
     const totalGrossCents = lines.reduce((sum, line) => sum + line.grossCents, 0);
@@ -128,17 +245,20 @@ export class InvoicesService {
     // Validate payment before mutating stock so a failed sale changes nothing.
     const payment = this.buildPayment(dto.payment, grandCents);
 
-    const createdAt = new Date();
-    const invoiceNumber = await this.nextInvoiceNumber(createdAt);
-    const customerId = dto.customer_id?.trim() || null;
-    const customerName = dto.customer_name?.trim() || null;
+    return {
+      pricedLines,
+      stockNeeded,
+      subtotalCents,
+      taxCents,
+      grandCents,
+      discountCents,
+      payment,
+    };
+  }
 
-    const header: Omit<InvoiceEntity, 'id'> = {
-      invoice_number: invoiceNumber,
-      invoice_type: dto.invoice_type,
-      created_at: createdAt,
-      customer_id: customerId,
-      customer_name: customerName,
+  /** Snapshot columns that record who sold and from which branch. */
+  private salesSnapshot(salesman: Salesman, branch: Branch) {
+    return {
       cashier_id: salesman.id,
       // The legacy snapshot columns are 120 chars wide; branch/salesman names are 180.
       cashier_name_en: salesman.name.slice(0, 120),
@@ -147,55 +267,56 @@ export class InvoicesService {
       branch_name_en: branch.name.slice(0, 120),
       branch_name_ar: branch.name.slice(0, 120),
       vat_number: BUSINESS.vatNumber,
-      subtotal: fromCents(subtotalCents),
-      tax_amount: fromCents(taxCents),
-      discount_amount: fromCents(discountCents),
-      grand_total: fromCents(grandCents),
+    };
+  }
+
+  /** Totals and payment columns, recomputed on every save or edit. */
+  private totalsSnapshot(priced: PricedInvoice) {
+    const { payment } = priced;
+    return {
+      subtotal: fromCents(priced.subtotalCents),
+      tax_amount: fromCents(priced.taxCents),
+      discount_amount: fromCents(priced.discountCents),
+      grand_total: fromCents(priced.grandCents),
       payment_method: payment.method,
       cash_tendered: payment.cash_tendered ?? null,
       cash_change: payment.cash_change ?? null,
       cash_amount: payment.cash_amount ?? null,
       card_amount: payment.card_amount ?? null,
       card_ref: payment.card_ref ?? null,
-      qr_code_data: buildZatcaQrPayload({
-        sellerName: BUSINESS.sellerNameEn,
-        vatNumber: BUSINESS.vatNumber,
-        timestamp: createdAt.toISOString(),
-        total: fromCents(grandCents),
-        vatTotal: fromCents(taxCents),
-      }),
     };
+  }
 
-    const detailRows: Array<Omit<InvoiceDetailEntity, 'id' | 'invoice_id'>> = pricedLines.map(
-      (line, index) => ({
-        line_number: index + 1,
-        product_id: line.product.id,
-        product_name_en: line.product.name_en,
-        product_name_ar: line.product.name_ar,
-        barcode: line.product.barcode,
-        sku: line.product.sku,
-        category_id: line.product.category_id,
-        unit: line.product.unit,
-        quantity: line.quantity,
-        unit_price: line.product.price,
-        vat_rate: line.product.vat_rate,
-        discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
-        line_total: fromCents(line.taxableCents),
-        net_amount: fromCents(line.netCents),
-        tax_amount: fromCents(line.taxCents),
-      }),
-    );
-
-    // Stock, header and lines commit together: a half-written sale cannot leak.
-    return this.dataSource.transaction(async (manager) => {
-      for (const [productId, quantity] of stockNeeded) {
-        await this.catalogService.decreaseStock(productId, quantity, manager);
-      }
-      const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
-      const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
-      await manager.getRepository(InvoiceDetailEntity).insert(rows);
-      return this.toRecord(savedHeader, rows);
+  private buildQrPayload(createdAt: Date, priced: PricedInvoice): string {
+    return buildZatcaQrPayload({
+      sellerName: BUSINESS.sellerNameEn,
+      vatNumber: BUSINESS.vatNumber,
+      timestamp: createdAt.toISOString(),
+      total: fromCents(priced.grandCents),
+      vatTotal: fromCents(priced.taxCents),
     });
+  }
+
+  private buildDetailRows(
+    pricedLines: PricedInvoice['pricedLines'],
+  ): Array<Omit<InvoiceDetailEntity, 'id' | 'invoice_id'>> {
+    return pricedLines.map((line, index) => ({
+      line_number: index + 1,
+      product_id: line.product.id,
+      product_name_en: line.product.name_en,
+      product_name_ar: line.product.name_ar,
+      barcode: line.product.barcode,
+      sku: line.product.sku,
+      category_id: line.product.category_id,
+      unit: line.product.unit,
+      quantity: line.quantity,
+      unit_price: line.product.price,
+      vat_rate: line.product.vat_rate,
+      discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
+      line_total: fromCents(line.taxableCents),
+      net_amount: fromCents(line.netCents),
+      tax_amount: fromCents(line.taxCents),
+    }));
   }
 
   private async nextInvoiceNumber(date: Date): Promise<string> {

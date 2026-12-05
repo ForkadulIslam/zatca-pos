@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ShoppingCart, CheckCircle2, AlertCircle } from 'lucide-vue-next'
+import { ShoppingCart, CheckCircle2, AlertCircle, Pencil, X } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useCartStore } from '~/stores/cart'
 import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import { useBarcodeScanner } from '~/composables/useBarcodeScanner'
-import type { Invoice } from '~/types/order'
+import type { Invoice, ServerInvoice } from '~/types/order'
 import HeaderNav from '~/components/HeaderNav.vue'
 import ProductGrid from '~/components/pos/ProductGrid.vue'
 import CartSidebar from '~/components/pos/CartSidebar.vue'
@@ -17,6 +17,9 @@ const authStore = useAuthStore()
 const cartStore = useCartStore()
 const productStore = useProductStore()
 const { t, isRtl } = useLanguage()
+const route = useRoute()
+const { get } = useApi()
+const editError = ref<string | null>(null)
 
 // Hardware scanner (keyboard wedge): scans are caught even without focus.
 const { feedback: scanFeedback, startListening, stopListening } = useBarcodeScanner()
@@ -29,7 +32,31 @@ onMounted(() => {
   window.addEventListener('keydown', handleGlobalShortcuts)
   startListening()
   void productStore.fetchCatalog()
+  void loadEditingInvoice()
 })
+
+/** Opens `/?edit=<id>` from the POS report with the saved invoice loaded. */
+async function loadEditingInvoice() {
+  if (!authStore.isAuthenticated) return
+
+  const raw = route.query.edit
+  const editId = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isInteger(editId) || editId <= 0) return
+
+  try {
+    const invoice = await get<ServerInvoice>(`/invoices/${editId}`)
+    cartStore.loadInvoiceForEdit(invoice)
+    mobileTab.value = 'cart'
+  } catch (error) {
+    editError.value = apiErrorMessage(error)
+  }
+}
+
+function cancelEdit() {
+  cartStore.clearCart()
+  editError.value = null
+  void navigateTo('/', { replace: true })
+}
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalShortcuts)
@@ -79,6 +106,29 @@ function handleNewSale() {
   <div class="h-screen h-dvh w-full flex flex-col overflow-hidden bg-slate-100 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
     <!-- Top Navigation & Register Bar -->
     <HeaderNav class="print:hidden" />
+
+    <!-- Editing a saved POS invoice -->
+    <div
+      v-if="cartStore.editingInvoice || editError"
+      data-scanner-ignore
+      class="print:hidden shrink-0 px-3 sm:px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 flex items-center justify-between gap-2 flex-wrap"
+    >
+      <div v-if="cartStore.editingInvoice" class="flex items-center gap-2 min-w-0 text-xs font-bold">
+        <Pencil class="w-4 h-4 text-amber-700 shrink-0" />
+        <span class="truncate">{{ t('editingInvoice') }}</span>
+        <span class="font-mono" dir="ltr">{{ cartStore.editingInvoice.invoice_number }}</span>
+      </div>
+      <div v-else class="text-xs font-semibold truncate">
+        {{ t('editInvoiceError') }}: {{ editError }}
+      </div>
+      <button
+        @click="cancelEdit"
+        class="h-8 px-2.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-bold flex items-center gap-1 shrink-0"
+      >
+        <X class="w-3.5 h-3.5" />
+        <span>{{ t('cancelEdit') }}</span>
+      </button>
+    </div>
 
     <!-- POS Main Split Work Area -->
     <main class="flex-1 flex overflow-hidden relative print:hidden">

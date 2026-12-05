@@ -113,6 +113,7 @@ Main endpoints:
 | `POST` | `/api/auth/change-password` | Bearer-authenticated password change with `{ current_password, new_password }` |
 | `GET` | `/api/invoices` | Sales history |
 | `POST` | `/api/invoices` | Complete a sale |
+| `PUT` | `/api/invoices/:id` | Edit a POS sale (same body as create, without `invoice_type`) |
 
 Copy the root `.env.example` to `.env` if the API is not on `http://localhost:3000/api`; the frontend reads
 `NUXT_PUBLIC_API_BASE`. With the API down, the POS falls back to the bundled demo catalog in `data/`.

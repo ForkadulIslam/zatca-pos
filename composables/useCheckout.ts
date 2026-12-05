@@ -44,7 +44,7 @@ export function useCheckout() {
   const cartStore = useCartStore()
   const tenancyStore = useTenancyStore()
   const { t } = useLanguage()
-  const { post } = useApi()
+  const { post, put } = useApi()
 
   const selectedSalesmanId = ref<number | null>(null)
   const isSubmitting = ref(false)
@@ -57,6 +57,10 @@ export function useCheckout() {
   })
 
   const resolvedSalesmanId = computed<number | null>(() => {
+    // A salesman keeps the cashier recorded on the invoice when editing it.
+    if (cartStore.editingInvoice && authStore.user?.role !== 'company') {
+      return cartStore.editingInvoice.cashier_id
+    }
     if (authStore.user?.role === 'salesman') {
       return authStore.user.id
     }
@@ -102,8 +106,7 @@ export function useCheckout() {
     try {
       // Totals, VAT and stock are resolved server-side; the client only sends
       // the salesman attribution, cart items, order discount and payment method.
-      return await post<ServerInvoice>('/invoices', {
-        invoice_type: 'POS',
+      const body = {
         salesman_id: salesmanId,
         items: cartStore.items.map(item => ({
           product_id: item.product.id,
@@ -112,7 +115,12 @@ export function useCheckout() {
         })),
         order_discount_amount: cartStore.cartDiscount,
         payment
-      })
+      }
+      const editingId = cartStore.editingInvoice?.id
+      if (editingId) {
+        return await put<ServerInvoice>(`/invoices/${editingId}`, body)
+      }
+      return await post<ServerInvoice>('/invoices', { invoice_type: 'POS', ...body })
     } catch (error) {
       submitError.value = apiErrorMessage(error)
       return null

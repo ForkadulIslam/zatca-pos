@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FileBarChart, RefreshCw, Receipt, AlertTriangle } from 'lucide-vue-next'
+import { FileBarChart, RefreshCw, Receipt, AlertTriangle, SquarePen } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ServerInvoice } from '~/types/order'
 
@@ -68,6 +68,11 @@ function paymentLabel(invoice: ServerInvoice): string {
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString()
+}
+
+/** Opens this sale on the POS screen with its items and payment filled in. */
+function openInvoice(invoice: ServerInvoice) {
+  navigateTo({ path: '/', query: { edit: String(invoice.id) } })
 }
 </script>
 
@@ -179,6 +184,7 @@ function formatDate(value: string): string {
               <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('netPayable') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('editBtn') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -199,6 +205,16 @@ function formatDate(value: string): string {
               <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ invoice.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ invoice.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ invoice.grand_total.toFixed(2) }}</td>
+              <td class="px-4 py-3 text-end">
+                <button
+                  @click="openInvoice(invoice)"
+                  class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition-colors inline-flex items-center gap-1.5"
+                  :title="t('editInvoice')"
+                >
+                  <SquarePen class="w-3.5 h-3.5" />
+                  <span>{{ t('editBtn') }}</span>
+                </button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -225,6 +241,14 @@ function formatDate(value: string): string {
               {{ paymentLabel(invoice) }}
             </span>
           </div>
+          <button
+            @click="openInvoice(invoice)"
+            class="w-full h-9 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition-colors flex items-center justify-center gap-1.5"
+            :title="t('editInvoice')"
+          >
+            <SquarePen class="w-4 h-4" />
+            <span>{{ t('editInvoice') }}</span>
+          </button>
         </div>
       </div>
 

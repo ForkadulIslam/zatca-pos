@@ -131,6 +131,49 @@ describe('Bakala POS API (e2e)', () => {
     expect(response.body.qr_code_data).toEqual(expect.any(String));
   });
 
+  it('edits a POS invoice, keeping its number and moving only the stock difference', async () => {
+    const catalog = await request(app.getHttpServer())
+      .get('/api/products?q=6281007010015')
+      .expect(200);
+    const stockBefore = catalog.body[0].stock_quantity as number;
+
+    const created = await request(app.getHttpServer())
+      .post('/api/invoices')
+      .send({
+        salesman_id: salesmanId,
+        items: [{ product_id: seedProductId, quantity: 2 }],
+        payment: { method: 'cash', cash_tendered: 20 },
+      })
+      .expect(201);
+
+    const afterSale = await request(app.getHttpServer())
+      .get('/api/products?q=6281007010015')
+      .expect(200);
+    expect(afterSale.body[0].stock_quantity).toBe(stockBefore - 2);
+
+    const updated = await request(app.getHttpServer())
+      .put(`/api/invoices/${created.body.id}`)
+      .send({
+        salesman_id: salesmanId,
+        items: [{ product_id: seedProductId, quantity: 1 }],
+        payment: { method: 'card', card_ref: 'MADA-EDIT' },
+      })
+      .expect(200);
+
+    expect(updated.body).toMatchObject({
+      id: created.body.id,
+      invoice_number: created.body.invoice_number,
+      created_at: created.body.created_at,
+      grand_total: 6,
+      payment: { method: 'card', card_ref: 'MADA-EDIT' },
+    });
+
+    const afterEdit = await request(app.getHttpServer())
+      .get('/api/products?q=6281007010015')
+      .expect(200);
+    expect(afterEdit.body[0].stock_quantity).toBe(stockBefore - 1);
+  });
+
   it('rejects a split payment that does not match the total', async () => {
     await request(app.getHttpServer())
       .post('/api/invoices')
