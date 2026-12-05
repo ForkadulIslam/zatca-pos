@@ -111,6 +111,8 @@ Main endpoints:
 | `POST` | `/api/auth/login/company` | Company admin login with `{ login_id, password }` |
 | `POST` | `/api/auth/login/salesman` | Salesman login with `{ code, password }` |
 | `POST` | `/api/auth/change-password` | Bearer-authenticated password change with `{ current_password, new_password }` |
+| `GET` | `/api/accounts` | Chart of accounts, ordered by `code` |
+| `POST` | `/api/accounts` | Create an account with `{ code, name, parent_id? }` |
 | `GET` | `/api/invoices` | Sales history |
 | `POST` | `/api/invoices` | Complete a sale |
 | `PUT` | `/api/invoices/:id` | Edit a POS sale (same body as create, without `invoice_type`) |

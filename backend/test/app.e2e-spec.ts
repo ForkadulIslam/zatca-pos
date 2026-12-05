@@ -353,4 +353,35 @@ describe('Bakala POS API (e2e)', () => {
 
     await request(app.getHttpServer()).delete(`/api/salesmen/${created.body.id}`).expect(204);
   });
+
+  it('creates accounts and lists them with their level', async () => {
+    // Numeric and unique per run: `suffix` doubles as a root code, its child appends a digit.
+    const rootCode = suffix;
+    const childCode = `${suffix}1`;
+
+    const root = await request(app.getHttpServer())
+      .post('/api/accounts')
+      .send({ code: rootCode, name: 'Test Asset' })
+      .expect(201);
+    expect(root.body).toMatchObject({ code: rootCode, account: 'Test Asset', level: 1 });
+
+    const child = await request(app.getHttpServer())
+      .post('/api/accounts')
+      .send({ code: childCode, name: 'Test Sub Asset', parent_id: root.body.id })
+      .expect(201);
+    expect(child.body).toMatchObject({ code: childCode, account: 'Test Sub Asset', level: 2 });
+
+    await request(app.getHttpServer())
+      .post('/api/accounts')
+      .send({ code: rootCode, name: 'Duplicate Code' })
+      .expect(409);
+
+    const list = await request(app.getHttpServer()).get('/api/accounts').expect(200);
+    expect(list.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: root.body.id, code: rootCode, level: 1 }),
+        expect.objectContaining({ id: child.body.id, code: childCode, level: 2 }),
+      ]),
+    );
+  });
 });
