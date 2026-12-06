@@ -262,7 +262,10 @@ const translations = {
     emptyAccountsDesc: 'أضف الحسابات الرئيسية أولاً ثم أضف فروعها',
     expandTree: 'إظهار الحسابات الفرعية',
     collapseTree: 'إخفاء الحسابات الفرعية',
-    allLevels: 'كل المستويات'
+    allLevels: 'كل المستويات',
+    accountLinkTab: 'ربط الحسابات',
+    accountLinkMenu: 'ربط الحسابات',
+    accountLinkSaved: 'تم حفظ روابط الحسابات'
   },
   en: {
     // App & Header
@@ -525,7 +528,10 @@ const translations = {
     emptyAccountsDesc: 'Add the top-level accounts first, then their children',
     expandTree: 'Show child accounts',
     collapseTree: 'Hide child accounts',
-    allLevels: 'All levels'
+    allLevels: 'All levels',
+    accountLinkTab: 'Account Link',
+    accountLinkMenu: 'Account Link',
+    accountLinkSaved: 'Account links saved'
   }
 }
 

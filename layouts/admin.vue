@@ -24,7 +24,8 @@ import {
   Monitor,
   FileBarChart,
   KeyRound,
-  BookOpen
+  BookOpen,
+  Link2
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -107,6 +108,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/accounts')) {
     return route.query.new === '1' ? t('addAccount') : t('accountsTab')
   }
+  if (route.path.startsWith('/admin/account-link')) {
+    return t('accountLinkTab')
+  }
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
@@ -131,7 +135,8 @@ const businessItems = computed(() => [
   { to: '/admin/suppliers', label: t('supplierListMenu'), icon: Truck, view: 'list', target: 'suppliers' },
   { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' },
   { to: '/admin/accounts', label: t('accountListMenu'), icon: BookOpen, view: 'list', target: 'accounts' },
-  { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' }
+  { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' },
+  { to: '/admin/account-link', label: t('accountLinkMenu'), icon: Link2, view: 'list', target: 'account-link' }
 ])
 
 const posItems = computed(() => [
@@ -149,7 +154,8 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/salesmen') ||
   route.path.startsWith('/admin/customers') ||
   route.path.startsWith('/admin/suppliers') ||
-  route.path.startsWith('/admin/accounts')
+  route.path.startsWith('/admin/accounts') ||
+  route.path.startsWith('/admin/account-link')
 )
 
 const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
