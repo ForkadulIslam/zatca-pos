@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AccountLinksModule } from './account-links/account-links.module.js';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -14,6 +15,7 @@ import { SupplierModule } from './supplier/supplier.module.js';
 @Module({
   imports: [
     DatabaseModule,
+    AccountLinksModule,
     AccountsModule,
     AuthModule,
     CatalogModule,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link2, Save, AlertCircle } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
+import { useApi, apiErrorMessage } from '~/composables/useApi'
 import config from '../../account_transaction_type_connection_config.json'
 
 definePageMeta({ layout: 'admin' })
@@ -30,26 +31,33 @@ for (const parent of parents) {
 const submitting = ref(false)
 const saved = ref(false)
 const localError = ref('')
+const isLoading = ref(false)
 
-onMounted(() => {
-  if (typeof window === 'undefined') return
-  const raw = window.localStorage.getItem('accountLinks')
-  if (!raw) return
+async function loadLinks() {
+  isLoading.value = true
   try {
-    const parsed = JSON.parse(raw) as Record<string, Record<string, string>>
+    const { get } = useApi()
+    const data = await get<Record<string, Record<string, string>>>('/account-links')
     for (const parent of parents) {
-      if (parsed[parent]) {
+      if (data?.[parent]) {
         for (const child of Object.keys(form.value[parent])) {
-          if (parsed[parent][child] !== undefined) {
-            form.value[parent][child] = parsed[parent][child]
-            if (typedConfig[parent]) typedConfig[parent][child] = parsed[parent][child]
+          if (data[parent][child] !== undefined) {
+            form.value[parent][child] = data[parent][child]
+            if (typedConfig[parent]) typedConfig[parent][child] = data[parent][child]
           }
         }
       }
     }
-  } catch {
-    // ignore malformed saved data
+  } catch (error) {
+    // backend may be unavailable; keep defaults
+    console.warn('[account-links] load failed:', apiErrorMessage(error))
+  } finally {
+    isLoading.value = false
   }
+}
+
+onMounted(() => {
+  loadLinks()
 })
 
 async function submit() {
@@ -57,19 +65,17 @@ async function submit() {
   saved.value = false
   submitting.value = true
   try {
-    // Update the corresponding JSON object in memory with user-provided account numbers
     for (const parent of parents) {
       if (!typedConfig[parent]) continue
       for (const child of Object.keys(typedConfig[parent])) {
         typedConfig[parent][child] = form.value[parent]?.[child] ?? ''
       }
     }
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('accountLinks', JSON.stringify(form.value))
-    }
+    const { put } = useApi()
+    await put('/account-links', form.value as Record<string, unknown>)
     saved.value = true
   } catch (error) {
-    localError.value = error instanceof Error ? error.message : 'Save failed'
+    localError.value = apiErrorMessage(error)
   } finally {
     submitting.value = false
   }
