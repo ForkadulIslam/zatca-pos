@@ -44,8 +44,8 @@ export class InvoiceEntity {
   @Column({ type: 'varchar', length: 64, nullable: true })
   customer_id: string | null;
 
-  /** Defaults to "Walk-in Customer" in the API when customer_id is NULL. */
-  @Column({ type: 'varchar', length: 120, nullable: true })
+  /** Defaults to "Walk-in Customer" in the API when customer_id is NULL. Supports Unicode (incl. Arabic). */
+  @Column({ type: 'varchar', length: 180, nullable: true, charset: 'utf8mb4', collation: 'utf8mb4_unicode_ci' })
   customer_name: string | null;
 
   @Index()

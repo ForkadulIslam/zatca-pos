@@ -24,7 +24,7 @@ export const createInvoiceSchema = z.object({
   salesman_id: idSchema,
   /** Omit or null for the walk-in customer. */
   customer_id: z.string().trim().max(64).nullish(),
-  customer_name: z.string().trim().max(120).optional(),
+  customer_name: z.string().trim().max(180).optional(),
   items: z.array(invoiceItemSchema).min(1).max(200),
   order_discount_amount: z.number().min(0).default(0),
   payment: paymentSchema,

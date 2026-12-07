@@ -57,11 +57,12 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-type NavGroup = 'pos' | 'products' | 'business'
+type NavGroup = 'pos' | 'products' | 'business' | 'invoiceSale'
 const openGroup = ref<NavGroup | null>(null)
 const posGroupOpen = computed(() => openGroup.value === 'pos')
 const productsGroupOpen = computed(() => openGroup.value === 'products')
 const businessGroupOpen = computed(() => openGroup.value === 'business')
+const invoiceSaleGroupOpen = computed(() => openGroup.value === 'invoiceSale')
 
 function toggleGroup(group: NavGroup) {
   openGroup.value = openGroup.value === group ? null : group
@@ -145,7 +146,10 @@ const businessItems = computed(() => [
 
 const posItems = computed(() => [
   { to: '/', label: t('posOnScreenMenu'), icon: Monitor, path: '/' },
-  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' },
+  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' }
+])
+
+const invoiceSaleItems = computed(() => [
   { to: '/admin/erp-invoice', label: t('erpInvoiceMenu'), icon: Receipt, path: '/admin/erp-invoice' }
 ])
 
@@ -163,7 +167,9 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/account-link')
 )
 
-const inPos = computed(() => route.path.startsWith('/admin/pos-report') || route.path.startsWith('/admin/erp-invoice'))
+const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
+
+const inInvoiceSale = computed(() => route.path.startsWith('/admin/erp-invoice'))
 
 
 
@@ -257,6 +263,45 @@ function handleLogout() {
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
                   v-for="item in posItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Invoice Sale group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inInvoiceSale ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('invoiceSale')"
+            :aria-expanded="invoiceSaleGroupOpen"
+          >
+            <Receipt class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('invoiceSale') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="invoiceSaleGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="invoiceSaleGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in invoiceSaleItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"

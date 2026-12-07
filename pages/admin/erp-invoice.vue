@@ -170,7 +170,10 @@ const companySalesmen = computed(() => {
   return tenancyStore.salesmen.filter(s => s.company_id === companyId)
 })
 watch(companySalesmen, (list) => {
-  if (authStore.isSalesman) { selectedSalesmanId.value = authStore.user!.id; return }
+  if (authStore.isSalesman) {
+    if (!selectedSalesmanId.value) selectedSalesmanId.value = authStore.user!.id
+    return
+  }
   if (list.length === 0) { selectedSalesmanId.value = null; return }
   if (!selectedSalesmanId.value || !list.some(s => s.id === selectedSalesmanId.value)) {
     selectedSalesmanId.value = list[0].id
@@ -245,7 +248,14 @@ async function submitInvoice() {
           <p class="text-[11px] text-slate-500">{{ isRtl ? 'فاتورة مبيعات (ERP)' : 'ERP Sales Invoice' }}</p>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <select
+          v-model.number="selectedSalesmanId"
+          class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
+        >
+          <option :value="null" disabled>{{ t('salesmanRequired') }}</option>
+          <option v-for="s in companySalesmen" :key="s.id" :value="s.id">{{ s.code }} — {{ s.name }}</option>
+        </select>
         <select
           v-model="paidStatus"
           class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
@@ -333,19 +343,7 @@ async function submitInvoice() {
         </div>
       </div>
 
-      <!-- Salesman dropdown -->
-      <div class="flex items-center gap-2 pt-1">
-        <label class="text-[10px] font-bold text-slate-600 shrink-0">{{ t('salesmanRole') }}</label>
-        <select
-          v-model.number="selectedSalesmanId"
-          :disabled="authStore.isSalesman"
-          class="h-9 px-2 bg-white border border-slate-200 rounded-lg text-xs font-bold flex-1 max-w-xs disabled:bg-slate-100 disabled:text-slate-500"
-        >
-          <option :value="null" disabled>{{ t('salesmanRequired') }}</option>
-          <option v-for="s in companySalesmen" :key="s.id" :value="s.id">{{ s.code }} — {{ s.name }}</option>
-        </select>
-        <span v-if="authStore.isSalesman" class="text-[10px] text-slate-500 font-semibold">{{ authStore.user?.name }}</span>
-      </div>
+
     </div>
 
     <!-- Line items -->
