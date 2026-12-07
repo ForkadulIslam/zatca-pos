@@ -1,0 +1,239 @@
+<template>
+  <div class="max-w-7xl mx-auto space-y-3">
+    <!-- Toolbar -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3 sm:p-4 space-y-3">
+      <div class="flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center">
+            <Receipt class="w-5 h-5" />
+          </div>
+          <div>
+            <h2 class="font-black text-slate-900 text-sm sm:text-base leading-tight">{{ t('erpInvoiceListTitle') || 'ERP Invoices' }}</h2>
+            <p class="text-[11px] text-slate-500">
+              {{ displayed.length }} / {{ invoices.length }} {{ t('items') }}
+            </p>
+          </div>
+        </div>
+
+        <button
+          @click="loadInvoices"
+          :disabled="isLoading"
+          class="h-10 px-3 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-60 transition-colors flex items-center gap-1.5"
+          :title="t('refresh')"
+        >
+          <RefreshCw class="w-4 h-4" :class="isLoading ? 'animate-spin' : ''" />
+          <span class="hidden sm:inline">{{ t('refresh') }}</span>
+        </button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input
+          v-model="filterDate"
+          type="date"
+          class="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 sm:w-56"
+        />
+        <button
+          @click="filterDate = todayIso()"
+          class="h-10 px-3 rounded-xl border text-xs font-bold transition-colors"
+          :class="filterDate === todayIso()
+            ? 'bg-blue-50 border-blue-200 text-blue-700'
+            : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+        >
+          {{ t('today') }}
+        </button>
+        <button
+          @click="filterDate = ''"
+          class="h-10 px-3 rounded-xl border text-xs font-bold transition-colors"
+          :class="filterDate === ''
+            ? 'bg-blue-50 border-blue-200 text-blue-700'
+            : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+        >
+          {{ t('allDates') }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div
+      v-if="errorMsg"
+      class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold"
+    >
+      <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5" />
+      <div>
+        <p>{{ t('catalogLoadError') }}</p>
+        <p class="text-[10px] font-mono mt-0.5 opacity-80">{{ errorMsg }}</p>
+      </div>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('totalInvoices') }}</p>
+        <p class="text-xl font-black text-slate-900 font-mono tabular-nums mt-1">{{ totals.count }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('subtotalExclTax') }}</p>
+        <p class="text-xl font-black text-slate-900 font-mono tabular-nums mt-1">{{ totals.subtotal.toFixed(2) }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('vatRate') }}</p>
+        <p class="text-xl font-black text-slate-900 font-mono tabular-nums mt-1">{{ totals.tax.toFixed(2) }}</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('discountTotal') }}</p>
+        <p class="text-xl font-black text-rose-600 font-mono tabular-nums mt-1">{{ totals.discount.toFixed(2) }}</p>
+      </div>
+      <div class="col-span-2 lg:col-span-1 bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl shadow-md shadow-blue-600/25 p-3 text-white">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-blue-100">{{ t('netPayable') }}</p>
+        <p class="text-xl font-black font-mono tabular-nums mt-1">
+          {{ totals.grandTotal.toFixed(2) }}
+          <span class="text-[11px] font-bold">{{ t('sar') }}</span>
+        </p>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+      <div class="hidden md:block overflow-x-auto">
+        <table class="w-full min-w-[880px] text-xs">
+          <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
+            <tr>
+              <th class="text-start font-bold px-4 py-3">{{ t('invoiceNumber') }}</th>
+              <th class="text-start font-bold px-4 py-3">{{ t('invoiceDate') }}</th>
+              <th class="text-start font-bold px-4 py-3">{{ t('cashier') }}</th>
+              <th class="text-start font-bold px-4 py-3">{{ t('paymentMethod') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('subtotalExclTax') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('netPayable') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr v-for="invoice in displayed" :key="invoice.id" class="hover:bg-blue-50/40 transition-colors">
+              <td class="px-4 py-3">
+                <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold font-mono text-[10px]" dir="ltr">
+                  {{ invoice.invoice_number }}
+                </span>
+              </td>
+              <td class="px-4 py-3 text-slate-600 font-semibold font-mono tabular-nums">{{ formatDate(invoice.created_at) }}</td>
+              <td class="px-4 py-3 text-slate-800 font-bold">{{ isRtl ? invoice.cashier_name_ar : invoice.cashier_name_en }}</td>
+              <td class="px-4 py-3">
+                <span class="inline-flex px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70 font-bold text-[10px]">
+                  {{ paymentLabel(invoice) }}
+                </span>
+              </td>
+              <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ invoice.subtotal.toFixed(2) }}</td>
+              <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ invoice.tax_amount.toFixed(2) }}</td>
+              <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ invoice.discount_amount.toFixed(2) }}</td>
+              <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ invoice.grand_total.toFixed(2) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile card list -->
+      <div class="md:hidden divide-y divide-slate-100">
+        <div v-for="invoice in displayed" :key="invoice.id" class="p-4 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800 text-sm leading-tight font-mono" dir="ltr">{{ invoice.invoice_number }}</p>
+              <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ formatDate(invoice.created_at) }}</p>
+            </div>
+            <p class="shrink-0 font-black text-slate-900 font-mono tabular-nums">
+              {{ invoice.grand_total.toFixed(2) }}
+              <span class="text-[10px] font-bold text-slate-400">{{ t('sar') }}</span>
+            </p>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+            <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
+              {{ isRtl ? invoice.cashier_name_ar : invoice.cashier_name_en }}
+            </span>
+            <span class="inline-flex px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70">
+              {{ paymentLabel(invoice) }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="displayed.length === 0" class="py-16 flex flex-col items-center text-center px-4">
+        <div class="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center mb-3">
+          <Receipt class="w-8 h-8 stroke-1 text-slate-300" />
+        </div>
+        <p class="text-sm font-bold text-slate-700">{{ isLoading ? t('loadingCatalog') : (t('noErpInvoices') || 'No ERP invoices found') }}</p>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Receipt, RefreshCw, AlertTriangle } from 'lucide-vue-next'
+import { useLanguage } from '~/composables/useLanguage'
+import type { ServerInvoice } from '~/types/order'
+
+definePageMeta({ layout: 'admin' })
+
+const { t, isRtl } = useLanguage()
+const { get } = useApi()
+
+const invoices = ref<ServerInvoice[]>([])
+const isLoading = ref(false)
+const errorMsg = ref('')
+
+function todayIso(): string {
+  const now = new Date()
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')
+  ].join('-')
+}
+
+const filterDate = ref(todayIso())
+
+async function loadInvoices() {
+  isLoading.value = true
+  errorMsg.value = ''
+  try {
+    invoices.value = await get<ServerInvoice[]>('/invoices/erp')
+  } catch (error) {
+    errorMsg.value = apiErrorMessage(error)
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void loadInvoices()
+})
+
+function localDay(iso: string): string {
+  const date = new Date(iso)
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0')
+  ].join('-')
+}
+
+const displayed = computed(() =>
+  filterDate.value
+    ? invoices.value.filter(invoice => localDay(invoice.created_at) === filterDate.value)
+    : invoices.value
+)
+
+const totals = computed(() => ({
+  count: displayed.value.length,
+  subtotal: displayed.value.reduce((sum, invoice) => sum + invoice.subtotal, 0),
+  tax: displayed.value.reduce((sum, invoice) => sum + invoice.tax_amount, 0),
+  discount: displayed.value.reduce((sum, invoice) => sum + invoice.discount_amount, 0),
+  grandTotal: displayed.value.reduce((sum, invoice) => sum + invoice.grand_total, 0)
+}))
+
+function paymentLabel(invoice: ServerInvoice): string {
+  return t(invoice.payment.method)
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString()
+}
+</script>

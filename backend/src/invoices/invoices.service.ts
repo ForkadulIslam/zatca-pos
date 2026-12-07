@@ -72,6 +72,15 @@ export class InvoicesService {
     return this.hydrateInvoices(headers);
   }
 
+  /** Only ERP sales invoices, newest first. */
+  async findErpInvoices(): Promise<Invoice[]> {
+    const headers = await this.invoices.find({
+      where: { invoice_type: 'ERP' },
+      order: { created_at: 'DESC' },
+    });
+    return this.hydrateInvoices(headers);
+  }
+
   private async hydrateInvoices(headers: InvoiceEntity[]): Promise<Invoice[]> {
     if (headers.length === 0) return [];
 
