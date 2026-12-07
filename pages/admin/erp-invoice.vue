@@ -15,6 +15,7 @@ import { useAuthStore } from '~/stores/auth'
 import { useTenancyStore } from '~/stores/tenancy'
 import { useLanguage } from '~/composables/useLanguage'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
+import { calculateCartTotals, fromCents } from '~/utils/money'
 import type { Customer } from '~/types/customer'
 import type { Product } from '~/types/product'
 import type { PaymentDetails, ServerInvoice } from '~/types/order'
@@ -142,7 +143,7 @@ function updateDropdownRect(el: HTMLElement | null) {
 
 function lineGross(row: InvoiceLineRow): number {
   if (!row.product) return 0
-  return Math.max(0, row.product.price * row.quantity - row.discount)
+  return Math.max(0, row.product.price * row.quantity - (row.discount || 0))
 }
 
 function lineVat(row: InvoiceLineRow): number {
@@ -152,15 +153,25 @@ function lineVat(row: InvoiceLineRow): number {
   return (gross * rate) / (1 + rate)
 }
 
-function lineNet(row: InvoiceLineRow): number {
-  return lineGross(row) - lineVat(row)
-}
+const orderDiscount = ref<number>(0)
 
-const grossSubtotal = computed(() => lines.value.reduce((s, r) => s + (r.product ? r.product.price * r.quantity : 0), 0))
-const subtotal = computed(() => lines.value.reduce((s, r) => s + lineNet(r), 0))
-const taxTotal = computed(() => lines.value.reduce((s, r) => s + lineVat(r), 0))
-const grandTotal = computed(() => lines.value.reduce((s, r) => s + lineGross(r), 0))
-const totalDiscount = computed(() => lines.value.reduce((s, r) => s + (r.discount || 0), 0))
+const cartLines = computed(() =>
+  lines.value
+    .filter(l => l.product)
+    .map(l => ({
+      unit_price: l.product!.price,
+      quantity: l.quantity,
+      discount_amount: l.discount || 0,
+      vat_rate: l.product!.vat_rate ?? 0.15
+    }))
+)
+
+const totals = computed(() => calculateCartTotals(cartLines.value, orderDiscount.value))
+const grossSubtotal = computed(() => fromCents(totals.value.grossCents))
+const subtotal = computed(() => fromCents(totals.value.subtotalCents))
+const taxTotal = computed(() => fromCents(totals.value.taxCents))
+const grandTotal = computed(() => fromCents(totals.value.grandCents))
+const totalDiscount = computed(() => fromCents(totals.value.discountCents))
 
 // ---------- Salesman ----------
 const selectedSalesmanId = ref<number | null>(null)
@@ -198,6 +209,10 @@ async function submitInvoice() {
     submitError.value = t('requiredFields')
     return
   }
+  if (!customerName.value.trim()) {
+    submitError.value = t('requiredFields')
+    return
+  }
   const salesmanId = authStore.isSalesman ? authStore.user!.id : selectedSalesmanId.value
   if (!salesmanId) {
     submitError.value = t('salesmanRequired')
@@ -217,7 +232,7 @@ async function submitInvoice() {
         quantity: l.quantity,
         discount_amount: l.discount || 0
       })),
-      order_discount_amount: 0,
+      order_discount_amount: orderDiscount.value || 0,
       payment: paidStatus.value === 'Paid'
         ? { method: 'cash' as const, cash_tendered: grandTotal.value }
         : { method: 'cash' as const, cash_tendered: 0 }
@@ -226,6 +241,7 @@ async function submitInvoice() {
     successMessage.value = `${created.invoice_number} ${t('saved')}`
     // reset
     lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }]
+    orderDiscount.value = 0
     clearCustomer()
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -288,7 +304,7 @@ async function submitInvoice() {
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
         <!-- Customer search -->
         <div class="md:col-span-5 relative">
-          <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('customerNameLabel') || 'Customer Search' }}</label>
+          <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('customerNameLabel') || 'Customer Search' }} <span class="text-rose-600">*</span></label>
           <div class="relative">
             <Search class="absolute start-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
             <input
@@ -296,6 +312,7 @@ async function submitInvoice() {
               @focus="showCustomerSuggestions = true"
               @input="showCustomerSuggestions = true; if (selectedCustomer && customerQuery !== selectedCustomer.name) selectedCustomer = null"
               type="text"
+              required
               :placeholder="t('searchCustomers')"
               class="w-full h-9 ps-8 pe-8 bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-500 rounded-lg text-xs font-medium focus:outline-none"
             />
@@ -414,6 +431,16 @@ async function submitInvoice() {
       <div class="border-t border-slate-200 bg-slate-50 p-4">
         <div class="max-w-sm ms-auto space-y-1.5 text-xs">
           <div class="flex justify-between"><span class="text-slate-600">Gross SubTotal</span><span class="font-mono font-semibold">{{ grossSubtotal.toFixed(2) }}</span></div>
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-slate-600">Discount</span>
+            <input
+              v-model.number="orderDiscount"
+              type="number"
+              min="0"
+              step="0.01"
+              class="w-24 h-8 px-2 text-end bg-white border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-blue-500"
+            />
+          </div>
           <div class="flex justify-between"><span class="text-slate-600">Discount Deduction</span><span class="font-mono text-rose-600">-{{ totalDiscount.toFixed(2) }}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Net Total (After Discount)</span><span class="font-mono font-semibold">{{ subtotal.toFixed(2) }}</span></div>
           <div class="flex justify-between"><span class="text-slate-600">Total VAT (15%)</span><span class="font-mono text-rose-600">{{ taxTotal.toFixed(2) }}</span></div>
