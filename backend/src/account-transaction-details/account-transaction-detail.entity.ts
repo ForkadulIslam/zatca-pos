@@ -25,7 +25,7 @@ export class AccountTransactionDetail {
   @Column({ type: 'varchar', length: 100, nullable: true })
   transaction_sub_type: string | null;
 
-  @Column({ type: 'varchar', length: 6 })
+  @Column({ type: 'varchar', length: 16 })
   account_code: string;
 
   @Column({ type: 'decimal', precision: 15, scale: 2, transformer: toNumber, default: 0 })

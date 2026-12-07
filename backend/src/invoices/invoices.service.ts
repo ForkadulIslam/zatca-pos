@@ -113,6 +113,12 @@ export class InvoicesService {
     const createdAt = new Date();
     const invoiceNumber = await this.nextInvoiceNumber(createdAt);
 
+    // Compute totals once and reuse for both the header and the transaction rows.
+    const totals = this.totalsSnapshot(priced);
+    const subtotal = totals.subtotal;
+    const taxAmount = totals.tax_amount;
+    const grandTotal = totals.grand_total;
+
     const header: Omit<InvoiceEntity, 'id'> = {
       invoice_number: invoiceNumber,
       invoice_type: dto.invoice_type,
@@ -120,23 +126,23 @@ export class InvoicesService {
       customer_id: dto.customer_id?.trim() || null,
       customer_name: dto.customer_name?.trim() || null,
       ...this.salesSnapshot(salesman, branch),
-      ...this.totalsSnapshot(priced),
+      ...totals,
       qr_code_data: this.buildQrPayload(createdAt, priced),
     };
 
     const detailRows = this.buildDetailRows(priced.pricedLines);
-
-    // Totals extracted from totalsSnapshot(priced) for the transaction rows.
-    const totals = this.totalsSnapshot(priced);
-    const subtotal = totals.subtotal;
-    const taxAmount = totals.tax_amount;
-    const grandTotal = totals.grand_total;
 
     // Cost price of invoice items from the product table.
     const costPriceTotal = priced.pricedLines.reduce(
       (sum, line) => sum + (line.product.cost_price ?? 0) * line.quantity,
       0,
     );
+
+    // Load account links once, outside the write transaction.
+    const accountLinks = await this.dataSource.manager
+      .getRepository(AccountLink)
+      .find({ where: { parent: 'Cash Sales' } });
+    const linkByChild = new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
     return this.dataSource.transaction(async (manager) => {
@@ -148,11 +154,6 @@ export class InvoicesService {
       await manager.getRepository(InvoiceDetailEntity).insert(rows);
 
       // Trigger: write accounting transaction details from account_links.
-      const accountLinks = await manager
-        .getRepository(AccountLink)
-        .find({ where: { parent: 'Cash Sales' } });
-      const linkByChild = new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
-
       const transactionDate = createdAt.toISOString().slice(0, 10);
       const txRows = [
         {
