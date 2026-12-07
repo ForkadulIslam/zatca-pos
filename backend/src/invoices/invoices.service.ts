@@ -10,6 +10,8 @@ import { SalesmanService } from '../salesman/salesman.service.js';
 import type { Branch } from '../branch/branch.entity.js';
 import type { CreateInvoiceDto, UpdateInvoiceDto } from './dto/create-invoice.dto.js';
 import type { Salesman } from '../salesman/salesman.entity.js';
+import { AccountLink } from '../account-links/account-link.entity.js';
+import { AccountTransactionDetail } from '../account-transaction-details/account-transaction-detail.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
 import type { Invoice, InvoiceLine, PaymentDetails } from './invoice.types.js';
@@ -124,6 +126,18 @@ export class InvoicesService {
 
     const detailRows = this.buildDetailRows(priced.pricedLines);
 
+    // Totals extracted from totalsSnapshot(priced) for the transaction rows.
+    const totals = this.totalsSnapshot(priced);
+    const subtotal = totals.subtotal;
+    const taxAmount = totals.tax_amount;
+    const grandTotal = totals.grand_total;
+
+    // Cost price of invoice items from the product table.
+    const costPriceTotal = priced.pricedLines.reduce(
+      (sum, line) => sum + (line.product.cost_price ?? 0) * line.quantity,
+      0,
+    );
+
     // Stock, header and lines commit together: a half-written sale cannot leak.
     return this.dataSource.transaction(async (manager) => {
       for (const [productId, quantity] of priced.stockNeeded) {
@@ -132,6 +146,63 @@ export class InvoicesService {
       const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
       const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
       await manager.getRepository(InvoiceDetailEntity).insert(rows);
+
+      // Trigger: write accounting transaction details from account_links.
+      const accountLinks = await manager
+        .getRepository(AccountLink)
+        .find({ where: { parent: 'Cash Sales' } });
+      const linkByChild = new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
+
+      const transactionDate = createdAt.toISOString().slice(0, 10);
+      const txRows = [
+        {
+          date: transactionDate,
+          transaction_type: 'Cash Sales',
+          transaction_sub_type: 'Cash-Debit',
+          account_code: linkByChild.get('Cash-Debit') ?? '',
+          debit: grandTotal,
+          credit: 0,
+          transaction_ref_no: invoiceNumber,
+        },
+        {
+          date: transactionDate,
+          transaction_type: 'Cash Sales',
+          transaction_sub_type: 'Sales-Credit',
+          account_code: linkByChild.get('Sales-Credit') ?? '',
+          debit: 0,
+          credit: subtotal,
+          transaction_ref_no: invoiceNumber,
+        },
+        {
+          date: transactionDate,
+          transaction_type: 'Cash Sales',
+          transaction_sub_type: 'COS-Debit',
+          account_code: linkByChild.get('COS-Debit') ?? '',
+          debit: costPriceTotal,
+          credit: 0,
+          transaction_ref_no: invoiceNumber,
+        },
+        {
+          date: transactionDate,
+          transaction_type: 'Cash Sales',
+          transaction_sub_type: 'Stock-Credit',
+          account_code: linkByChild.get('Stock-Credit') ?? '',
+          debit: 0,
+          credit: costPriceTotal,
+          transaction_ref_no: invoiceNumber,
+        },
+        {
+          date: transactionDate,
+          transaction_type: 'Cash Sales',
+          transaction_sub_type: 'VAT Payable',
+          account_code: linkByChild.get('VAT Payable') ?? '',
+          debit: 0,
+          credit: taxAmount,
+          transaction_ref_no: invoiceNumber,
+        },
+      ];
+      await manager.getRepository(AccountTransactionDetail).insert(txRows);
+
       return this.toRecord(savedHeader, rows);
     });
   }
