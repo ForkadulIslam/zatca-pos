@@ -18,6 +18,8 @@ export const paymentSchema = z.object({
 export const createInvoiceSchema = z.object({
   /** POS screen sends POS (default); the ERP module will send ERP. */
   invoice_type: z.enum(['POS', 'ERP']).default('POS'),
+  /** Optional payment status for ERP invoices. */
+  paid_status: z.enum(['Paid', 'Due']).optional(),
   /** The salesman (staff member) who completed the sale. */
   salesman_id: idSchema,
   /** Omit or null for the walk-in customer. */

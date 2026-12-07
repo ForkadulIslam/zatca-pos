@@ -25,7 +25,8 @@ import {
   FileBarChart,
   KeyRound,
   BookOpen,
-  Link2
+  Link2,
+  Receipt
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -114,6 +115,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
+  if (route.path.startsWith('/admin/erp-invoice')) {
+    return t('erpInvoiceTab')
+  }
   return t('manage')
 })
 
@@ -141,7 +145,8 @@ const businessItems = computed(() => [
 
 const posItems = computed(() => [
   { to: '/', label: t('posOnScreenMenu'), icon: Monitor, path: '/' },
-  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' }
+  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' },
+  { to: '/admin/erp-invoice', label: t('erpInvoiceMenu'), icon: Receipt, path: '/admin/erp-invoice' }
 ])
 
 const inCatalog = computed(() =>
@@ -158,7 +163,7 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/account-link')
 )
 
-const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
+const inPos = computed(() => route.path.startsWith('/admin/pos-report') || route.path.startsWith('/admin/erp-invoice'))
 
 
 

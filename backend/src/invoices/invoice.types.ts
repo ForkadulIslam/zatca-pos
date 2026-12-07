@@ -5,6 +5,9 @@ export type PaymentMethod = 'cash' | 'card' | 'split';
 /** Where the sale was rung up: the POS screen or the ERP module. */
 export type InvoiceType = 'POS' | 'ERP';
 
+/** Payment status of an ERP invoice. */
+export type PaidStatus = 'Paid' | 'Due';
+
 export interface PaymentDetails {
   method: PaymentMethod;
   cash_tendered?: number;
@@ -33,6 +36,7 @@ export interface Invoice {
   invoice_number: string;
   invoice_type: InvoiceType;
   created_at: string;
+  paid_status?: PaidStatus | null;
   /** NULL for the walk-in customer. */
   customer_id: string | null;
   customer_name: string;

@@ -265,7 +265,13 @@ const translations = {
     allLevels: 'كل المستويات',
     accountLinkTab: 'ربط الحسابات',
     accountLinkMenu: 'ربط الحسابات',
-    accountLinkSaved: 'تم حفظ روابط الحسابات'
+    accountLinkSaved: 'تم حفظ روابط الحسابات',
+    erpInvoiceTab: 'فاتورة مبيعات (ERP)',
+    erpInvoiceMenu: 'فاتورة ERP',
+    paid: 'مدفوعة',
+    due: 'مستحقة',
+    addRow: 'إضافة سطر',
+    invoiceLineItems: 'بنود الفاتورة'
   },
   en: {
     // App & Header
@@ -531,7 +537,13 @@ const translations = {
     allLevels: 'All levels',
     accountLinkTab: 'Account Link',
     accountLinkMenu: 'Account Link',
-    accountLinkSaved: 'Account links saved'
+    accountLinkSaved: 'Account links saved',
+    erpInvoiceTab: 'Sales Invoice (ERP)',
+    erpInvoiceMenu: 'ERP Invoice',
+    paid: 'Paid',
+    due: 'Due',
+    addRow: 'Add Row',
+    invoiceLineItems: 'Invoice Line Items'
   }
 }
 

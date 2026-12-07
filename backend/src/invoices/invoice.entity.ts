@@ -1,6 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Salesman } from '../salesman/salesman.entity.js';
-import type { InvoiceType, PaymentMethod } from './invoice.types.js';
+import type { InvoiceType, PaidStatus, PaymentMethod } from './invoice.types.js';
 
 /** MySQL returns DECIMAL columns as strings; the API speaks numbers. */
 const toNumber = {
@@ -30,6 +30,10 @@ export class InvoiceEntity {
   @Index()
   @Column({ type: 'enum', enum: ['POS', 'ERP'], default: 'POS' })
   invoice_type: InvoiceType;
+
+  @Index()
+  @Column({ type: 'enum', enum: ['Paid', 'Due'], nullable: true })
+  paid_status: PaidStatus | null;
 
   @Index()
   @Column({ type: 'datetime', precision: 3 })

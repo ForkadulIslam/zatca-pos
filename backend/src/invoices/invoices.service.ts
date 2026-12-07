@@ -21,7 +21,7 @@ import { buildZatcaQrPayload } from './zatca-qr.js';
 const WALK_IN_CUSTOMER = 'Walk-in Customer';
 
 /** The parts of an invoice payload that decide its prices and payment. */
-type InvoiceInput = Pick<CreateInvoiceDto, 'items' | 'order_discount_amount' | 'payment'>;
+type InvoiceInput = Pick<CreateInvoiceDto, 'items' | 'order_discount_amount' | 'payment' | 'paid_status'>;
 
 interface PricedLine {
   product: ProductRecord;
@@ -122,6 +122,7 @@ export class InvoicesService {
     const header: Omit<InvoiceEntity, 'id'> = {
       invoice_number: invoiceNumber,
       invoice_type: dto.invoice_type,
+      paid_status: dto.paid_status ?? null,
       created_at: createdAt,
       customer_id: dto.customer_id?.trim() || null,
       customer_name: dto.customer_name?.trim() || null,
@@ -252,7 +253,9 @@ export class InvoicesService {
         }
       }
 
-      Object.assign(header, this.salesSnapshot(salesman, branch), this.totalsSnapshot(priced));
+      Object.assign(header, this.salesSnapshot(salesman, branch), this.totalsSnapshot(priced), {
+        paid_status: dto.paid_status ?? header.paid_status,
+      });
       // The QR code stays signed against the original sale time and number.
       header.qr_code_data = this.buildQrPayload(header.created_at, priced);
       const savedHeader = await invoices.save(header);
@@ -315,7 +318,7 @@ export class InvoicesService {
     );
 
     // Validate payment before mutating stock so a failed sale changes nothing.
-    const payment = this.buildPayment(dto.payment, grandCents);
+    const payment = this.buildPayment(dto.payment, grandCents, dto.paid_status);
 
     return {
       pricedLines,
@@ -412,8 +415,13 @@ export class InvoicesService {
   private buildPayment(
     payment: CreateInvoiceDto['payment'],
     grandCents: number,
+    paidStatus?: CreateInvoiceDto['paid_status'],
   ): PaymentDetails {
     if (payment.method === 'cash') {
+      // A due (credit) ERP invoice carries no cash tendered at posting time.
+      if (paidStatus === 'Due') {
+        return { method: 'cash' };
+      }
       if (payment.cash_tendered === undefined) {
         throw new BadRequestException('cash_tendered is required for cash payments');
       }
@@ -494,6 +502,7 @@ export class InvoicesService {
       id: header.id,
       invoice_number: header.invoice_number,
       invoice_type: header.invoice_type,
+      paid_status: header.paid_status,
       created_at: header.created_at.toISOString(),
       customer_id: header.customer_id,
       customer_name:

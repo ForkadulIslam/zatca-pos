@@ -6,6 +6,8 @@ export type PaymentMethod = 'cash' | 'card' | 'split'
 /** Where a sale originated: the POS screen or the ERP module. */
 export type InvoiceType = 'POS' | 'ERP'
 
+export type PaidStatus = 'Paid' | 'Due'
+
 export interface PaymentDetails {
   method: PaymentMethod
   cash_tendered?: number
@@ -21,6 +23,7 @@ export interface Invoice {
   invoice_number: string
   invoice_type: InvoiceType
   created_at: string
+  paid_status?: PaidStatus | null
   cashier_name: string
   cashier_id: number
   branch_name_en: string
@@ -55,6 +58,7 @@ export interface ServerInvoice {
   invoice_number: string
   invoice_type: InvoiceType
   created_at: string
+  paid_status?: PaidStatus | null
   customer_id: string | null
   customer_name: string
   cashier_id: number
