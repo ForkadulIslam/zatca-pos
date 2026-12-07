@@ -239,8 +239,8 @@ export class InvoicesService {
       if (!header) {
         throw new NotFoundException(`Invoice ${id} was not found`);
       }
-      if (header.invoice_type !== 'POS') {
-        throw new BadRequestException('Only POS invoices can be edited');
+      if (header.invoice_type !== 'POS' && header.invoice_type !== 'ERP') {
+        throw new BadRequestException('Only POS and ERP invoices can be edited');
       }
 
       const soldBefore = new Map<number, number>();
@@ -265,6 +265,12 @@ export class InvoicesService {
       Object.assign(header, this.salesSnapshot(salesman, branch), this.totalsSnapshot(priced), {
         paid_status: dto.paid_status ?? header.paid_status,
       });
+      if (dto.customer_id !== undefined) {
+        header.customer_id = dto.customer_id?.trim() || null;
+      }
+      if (dto.customer_name !== undefined) {
+        header.customer_name = dto.customer_name?.trim() || null;
+      }
       // The QR code stays signed against the original sale time and number.
       header.qr_code_data = this.buildQrPayload(header.created_at, priced);
       const savedHeader = await invoices.save(header);

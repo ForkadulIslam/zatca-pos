@@ -5,6 +5,7 @@ import {
   Search,
   X,
   Save,
+  Pencil,
   Receipt,
   User,
   Package
@@ -27,12 +28,58 @@ const productStore = useProductStore()
 const authStore = useAuthStore()
 const tenancyStore = useTenancyStore()
 const { t, isRtl } = useLanguage()
-const { post } = useApi()
+const { post, get, put } = useApi()
+const route = useRoute()
+const router = useRouter()
 
-onMounted(() => {
-  void customerStore.fetchCustomers()
-  if (!productStore.isLoaded) void productStore.fetchCatalog()
-  if (!tenancyStore.isLoaded) void tenancyStore.fetchAll()
+const editingInvoiceId = ref<number | null>(null)
+const editingInvoiceNumber = ref<string | null>(null)
+const originalCustomerId = ref<string | null>(null)
+const isLoadingInvoice = ref(false)
+
+async function loadEditingInvoice() {
+  const raw = route.query.edit
+  const editId = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isInteger(editId) || editId <= 0) return
+  isLoadingInvoice.value = true
+  try {
+    const invoice = await get<ServerInvoice>(`/invoices/${editId}`)
+    if (invoice.invoice_type !== 'ERP') return
+    editingInvoiceId.value = invoice.id
+    editingInvoiceNumber.value = invoice.invoice_number
+    originalCustomerId.value = invoice.customer_id
+
+    const matched = customerStore.customers.find(c => String(c.id) === String(invoice.customer_id))
+    if (matched) {
+      selectedCustomer.value = matched
+      customerQuery.value = matched.name
+    } else {
+      selectedCustomer.value = null
+      customerQuery.value = invoice.customer_name || ''
+    }
+
+    selectedSalesmanId.value = invoice.cashier_id
+    paidStatus.value = invoice.paid_status === 'Due' ? 'Due' : 'Paid'
+
+    rowSeq = 0
+    const mapped = invoice.items.map(line => {
+      const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
+      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, quantity: line.quantity, discount: line.discount_amount || 0 }
+    })
+    lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }]
+    orderDiscount.value = 0
+  } catch (error) {
+    submitError.value = apiErrorMessage(error)
+  } finally {
+    isLoadingInvoice.value = false
+  }
+}
+
+onMounted(async () => {
+  await customerStore.fetchCustomers()
+  if (!productStore.isLoaded) await productStore.fetchCatalog()
+  if (!tenancyStore.isLoaded) await tenancyStore.fetchAll()
+  await loadEditingInvoice()
 })
 
 // ---------- Customer search ----------
@@ -222,10 +269,9 @@ async function submitInvoice() {
   isSubmitting.value = true
   try {
     const body = {
-      invoice_type: 'ERP' as const,
       paid_status: paidStatus.value,
       salesman_id: salesmanId,
-      customer_id: selectedCustomer.value ? String(selectedCustomer.value.id) : null,
+      customer_id: selectedCustomer.value ? String(selectedCustomer.value.id) : originalCustomerId.value,
       customer_name: customerName.value || undefined,
       items: validLines.map(l => ({
         product_id: l.product!.id,
@@ -237,12 +283,21 @@ async function submitInvoice() {
         ? { method: 'cash' as const, cash_tendered: grandTotal.value }
         : { method: 'cash' as const, cash_tendered: 0 }
     }
-    const created = await post<ServerInvoice>('/invoices', body)
-    successMessage.value = `${created.invoice_number} ${t('saved')}`
+    let result: ServerInvoice
+    if (editingInvoiceId.value) {
+      result = await put<ServerInvoice>(`/invoices/${editingInvoiceId.value}`, body)
+    } else {
+      result = await post<ServerInvoice>('/invoices', { invoice_type: 'ERP' as const, ...body })
+    }
+    successMessage.value = `${result.invoice_number} ${t('saved')}`
     // reset
     lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }]
     orderDiscount.value = 0
     clearCustomer()
+    editingInvoiceId.value = null
+    editingInvoiceNumber.value = null
+    originalCustomerId.value = null
+    await router.replace({ path: route.path, query: {} })
   } catch (error) {
     submitError.value = apiErrorMessage(error)
   } finally {
@@ -281,15 +336,19 @@ async function submitInvoice() {
         </select>
         <button
           @click="submitInvoice"
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || isLoadingInvoice"
           class="h-10 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md flex items-center gap-2 disabled:opacity-50"
         >
           <Save class="w-4 h-4" />
-          <span>{{ isSubmitting ? t('saving') : t('save') }}</span>
+          <span>{{ isSubmitting ? t('saving') : (editingInvoiceId ? (t('updateInvoice') || 'Update') : t('save')) }}</span>
         </button>
       </div>
     </div>
 
+    <div v-if="editingInvoiceNumber" class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+      <Pencil class="w-4 h-4 shrink-0 mt-0.5" />
+      <span>{{ t('editingInvoice') || 'Editing invoice' }} <span class="font-mono" dir="ltr">{{ editingInvoiceNumber }}</span></span>
+    </div>
     <div v-if="submitError" class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
       <X class="w-4 h-4 shrink-0 mt-0.5" />
       <span>{{ submitError }}</span>
