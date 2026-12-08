@@ -28,8 +28,23 @@ export class InvoiceEntity {
   invoice_number: string;
 
   @Index()
-  @Column({ type: 'enum', enum: ['POS', 'ERP'], default: 'POS' })
+  @Column({ type: 'enum', enum: ['POS', 'ERP', 'INV-RET'], default: 'POS' })
   invoice_type: InvoiceType;
+
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  original_invoice_id: number | null;
+
+  @ManyToOne(() => InvoiceEntity, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'original_invoice_id' })
+  original_invoice?: InvoiceEntity | null;
+
+  @Index()
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  invoice_reference: string | null;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  return_reason: string | null;
 
   @Index()
   @Column({ type: 'enum', enum: ['Paid', 'Due'], nullable: true })

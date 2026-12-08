@@ -2,10 +2,10 @@ import type { Product } from '../catalog/catalog.types.js';
 
 export type PaymentMethod = 'cash' | 'card' | 'split';
 
-/** Where the sale was rung up: the POS screen or the ERP module. */
-export type InvoiceType = 'POS' | 'ERP';
+/** Where the sale was rung up: POS screen, ERP module, or an invoice return. */
+export type InvoiceType = 'POS' | 'ERP' | 'INV-RET';
 
-/** Payment status of an ERP invoice. */
+/** Payment status of an ERP invoice or return. */
 export type PaidStatus = 'Paid' | 'Due';
 
 export interface PaymentDetails {
@@ -20,8 +20,16 @@ export interface PaymentDetails {
 export interface InvoiceLine {
   /** Product identifier, matching the catalog. */
   id: number;
+  /** Original `invoice_details.id` when this line belongs to an `INV-RET` document. */
+  original_detail_id?: number | null;
   product: Product;
   quantity: number;
+  /** Original sold quantity when returned. */
+  sold_quantity?: number;
+  /** Units returned on this line. */
+  return_quantity?: number;
+  /** Units still returnable on the original sale line. */
+  remaining_quantity?: number;
   /** Unit price at the time of sale, VAT inclusive. */
   unit_price: number;
   /** Item discount plus its allocated share of the order discount. */
@@ -37,6 +45,9 @@ export interface Invoice {
   invoice_type: InvoiceType;
   created_at: string;
   paid_status?: PaidStatus | null;
+  original_invoice_id?: number | null;
+  invoice_reference?: string | null;
+  return_reason?: string | null;
   /** NULL for the walk-in customer. */
   customer_id: string | null;
   customer_name: string;
@@ -55,4 +66,26 @@ export interface Invoice {
   payment: PaymentDetails;
   /** Base64 ZATCA Phase 1 TLV payload for the receipt QR code. */
   qr_code_data: string;
+}
+
+/** Returnable summary line for an original sale (`GET /api/invoices/:id/returnable`). */
+export interface ReturnableInvoiceLine {
+  original_detail_id: number;
+  line_number: number;
+  product: Product;
+  sold_quantity: number;
+  already_returned: number;
+  remaining_quantity: number;
+  unit_price: number;
+  vat_rate: number;
+  discount_amount: number;
+  net_amount: number;
+  tax_amount: number;
+  line_total: number;
+  already_refunded_gross: number;
+}
+
+export interface ReturnableInvoice {
+  invoice: Invoice;
+  lines: ReturnableInvoiceLine[];
 }

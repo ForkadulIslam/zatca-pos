@@ -3,8 +3,8 @@ import type { CartItem } from './cart'
 
 export type PaymentMethod = 'cash' | 'card' | 'split'
 
-/** Where a sale originated: the POS screen or the ERP module. */
-export type InvoiceType = 'POS' | 'ERP'
+/** Where a sale originated: the POS screen, ERP module, or an invoice return. */
+export type InvoiceType = 'POS' | 'ERP' | 'INV-RET'
 
 export type PaidStatus = 'Paid' | 'Due'
 
@@ -24,6 +24,9 @@ export interface Invoice {
   invoice_type: InvoiceType
   created_at: string
   paid_status?: PaidStatus | null
+  original_invoice_id?: number | null
+  invoice_reference?: string | null
+  return_reason?: string | null
   cashier_name: string
   cashier_id: number
   branch_name_en: string
@@ -43,6 +46,9 @@ export interface Invoice {
 
 export interface ServerInvoiceLine {
   id: number
+  original_detail_id?: number | null
+  sold_quantity?: number
+  return_quantity?: number
   product: Product
   quantity: number
   unit_price: number
@@ -52,13 +58,16 @@ export interface ServerInvoiceLine {
   line_total: number
 }
 
-/** Invoice exactly as the backend returns it from POST /api/invoices. */
+/** Invoice exactly as the backend returns it from `/api/invoices`. */
 export interface ServerInvoice {
   id: number
   invoice_number: string
   invoice_type: InvoiceType
   created_at: string
   paid_status?: PaidStatus | null
+  original_invoice_id?: number | null
+  invoice_reference?: string | null
+  return_reason?: string | null
   customer_id: string | null
   customer_name: string
   cashier_id: number
@@ -74,4 +83,25 @@ export interface ServerInvoice {
   grand_total: number
   payment: PaymentDetails
   qr_code_data: string
+}
+
+export interface ReturnableInvoiceLine {
+  original_detail_id: number
+  line_number: number
+  product: Product
+  sold_quantity: number
+  already_returned: number
+  remaining_quantity: number
+  unit_price: number
+  vat_rate: number
+  discount_amount: number
+  net_amount: number
+  tax_amount: number
+  line_total: number
+  already_refunded_gross: number
+}
+
+export interface ReturnableInvoice {
+  invoice: ServerInvoice
+  lines: ReturnableInvoiceLine[]
 }

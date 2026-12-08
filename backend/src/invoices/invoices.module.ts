@@ -7,12 +7,19 @@ import { AccountLink } from '../account-links/account-link.entity.js';
 import { AccountTransactionDetail } from '../account-transaction-details/account-transaction-detail.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
+import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([InvoiceEntity, InvoiceDetailEntity, AccountLink, AccountTransactionDetail]),
+    TypeOrmModule.forFeature([
+      InvoiceEntity,
+      InvoiceDetailEntity,
+      InvoiceReturnDetailEntity,
+      AccountLink,
+      AccountTransactionDetail,
+    ]),
     CatalogModule,
     SalesmanModule,
     BranchModule,

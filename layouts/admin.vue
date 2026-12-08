@@ -26,7 +26,8 @@ import {
   KeyRound,
   BookOpen,
   Link2,
-  Receipt
+  Receipt,
+  RotateCcw
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -119,6 +120,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/erp-invoices')) {
     return t('erpInvoiceListTitle') || 'ERP Invoices'
   }
+  if (route.path.startsWith('/admin/return-invoice')) {
+    return t('returnInvoiceTab')
+  }
   if (route.path.startsWith('/admin/erp-invoice')) {
     return t('erpInvoiceTab')
   }
@@ -154,7 +158,8 @@ const posItems = computed(() => [
 
 const invoiceSaleItems = computed(() => [
   { to: '/admin/erp-invoice', label: t('erpInvoiceMenu'), icon: Receipt, path: '/admin/erp-invoice' },
-  { to: '/admin/erp-invoices', label: t('erpInvoiceListMenu') || 'ERP Invoices', icon: FileBarChart, path: '/admin/erp-invoices' }
+  { to: '/admin/erp-invoices', label: t('erpInvoiceListMenu') || 'ERP Invoices', icon: FileBarChart, path: '/admin/erp-invoices' },
+  { to: '/admin/return-invoice', label: t('returnInvoiceMenu'), icon: RotateCcw, path: '/admin/return-invoice' }
 ])
 
 const inCatalog = computed(() =>
@@ -173,7 +178,9 @@ const inBusiness = computed(() =>
 
 const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
 
-const inInvoiceSale = computed(() => route.path.startsWith('/admin/erp-invoice'))
+const inInvoiceSale = computed(() =>
+  route.path.startsWith('/admin/erp-invoice') || route.path.startsWith('/admin/return-invoice')
+)
 
 
 

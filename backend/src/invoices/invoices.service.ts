@@ -8,13 +8,22 @@ import { BUSINESS } from '../common/business.js';
 import { fromCents, splitInclusiveVat, toCents } from '../common/money.js';
 import { SalesmanService } from '../salesman/salesman.service.js';
 import type { Branch } from '../branch/branch.entity.js';
+import type { CreateInvoiceReturnDto } from './dto/create-invoice-return.dto.js';
 import type { CreateInvoiceDto, UpdateInvoiceDto } from './dto/create-invoice.dto.js';
 import type { Salesman } from '../salesman/salesman.entity.js';
 import { AccountLink } from '../account-links/account-link.entity.js';
 import { AccountTransactionDetail } from '../account-transaction-details/account-transaction-detail.entity.js';
+import { Product } from '../catalog/product.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
+import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
-import type { Invoice, InvoiceLine, PaymentDetails } from './invoice.types.js';
+import type {
+  Invoice,
+  InvoiceLine,
+  PaymentDetails,
+  ReturnableInvoice,
+  ReturnableInvoiceLine,
+} from './invoice.types.js';
 import { buildZatcaQrPayload } from './zatca-qr.js';
 
 /** Shown on receipts for anonymous sales (`customer_id` NULL). */
@@ -45,6 +54,10 @@ interface PricedInvoice {
   payment: PaymentDetails;
 }
 
+/** Converts quantities to integer milli-units (0.001) to avoid float drift. */
+const toMilli = (value: number): number => Math.round(value * 1000);
+const fromMilli = (milli: number): number => Math.round(milli) / 1000;
+
 @Injectable()
 export class InvoicesService {
   constructor(
@@ -52,6 +65,8 @@ export class InvoicesService {
     private readonly invoices: Repository<InvoiceEntity>,
     @InjectRepository(InvoiceDetailEntity)
     private readonly details: Repository<InvoiceDetailEntity>,
+    @InjectRepository(InvoiceReturnDetailEntity)
+    private readonly returnDetails: Repository<InvoiceReturnDetailEntity>,
     private readonly dataSource: DataSource,
     private readonly catalogService: CatalogService,
     private readonly salesmanService: SalesmanService,
@@ -81,21 +96,52 @@ export class InvoicesService {
     return this.hydrateInvoices(headers);
   }
 
+  /** Only sales return invoices (`INV-RET`), newest first. */
+  async findReturnInvoices(): Promise<Invoice[]> {
+    const headers = await this.invoices.find({
+      where: { invoice_type: 'INV-RET' },
+      order: { created_at: 'DESC' },
+    });
+    return this.hydrateInvoices(headers);
+  }
+
   private async hydrateInvoices(headers: InvoiceEntity[]): Promise<Invoice[]> {
     if (headers.length === 0) return [];
 
-    const lines = await this.details.find({
-      where: { invoice_id: In(headers.map((header) => header.id)) },
-      order: { line_number: 'ASC' },
-    });
-    const linesByInvoice = new Map<number, InvoiceDetailEntity[]>();
-    for (const line of lines) {
-      const group = linesByInvoice.get(line.invoice_id);
+    const saleIds = headers.filter((h) => h.invoice_type !== 'INV-RET').map((h) => h.id);
+    const returnIds = headers.filter((h) => h.invoice_type === 'INV-RET').map((h) => h.id);
+
+    const [saleLines, returnLines] = await Promise.all([
+      saleIds.length > 0
+        ? this.details.find({ where: { invoice_id: In(saleIds) }, order: { line_number: 'ASC' } })
+        : Promise.resolve([]),
+      returnIds.length > 0
+        ? this.returnDetails.find({
+            where: { invoice_id: In(returnIds) },
+            order: { line_number: 'ASC' },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const saleLinesByInvoice = new Map<number, InvoiceDetailEntity[]>();
+    for (const line of saleLines) {
+      const group = saleLinesByInvoice.get(line.invoice_id);
       if (group) group.push(line);
-      else linesByInvoice.set(line.invoice_id, [line]);
+      else saleLinesByInvoice.set(line.invoice_id, [line]);
     }
 
-    return headers.map((header) => this.toRecord(header, linesByInvoice.get(header.id) ?? []));
+    const returnLinesByInvoice = new Map<number, InvoiceReturnDetailEntity[]>();
+    for (const line of returnLines) {
+      const group = returnLinesByInvoice.get(line.invoice_id);
+      if (group) group.push(line);
+      else returnLinesByInvoice.set(line.invoice_id, [line]);
+    }
+
+    return headers.map((header) =>
+      header.invoice_type === 'INV-RET'
+        ? this.toRecord(header, returnLinesByInvoice.get(header.id) ?? [])
+        : this.toRecord(header, saleLinesByInvoice.get(header.id) ?? []),
+    );
   }
 
   async findOne(id: number): Promise<Invoice> {
@@ -103,11 +149,78 @@ export class InvoicesService {
     if (!header) {
       throw new NotFoundException(`Invoice ${id} was not found`);
     }
+    if (header.invoice_type === 'INV-RET') {
+      const lines = await this.returnDetails.find({
+        where: { invoice_id: id },
+        order: { line_number: 'ASC' },
+      });
+      return this.toRecord(header, lines);
+    }
     const lines = await this.details.find({
       where: { invoice_id: id },
       order: { line_number: 'ASC' },
     });
     return this.toRecord(header, lines);
+  }
+
+  /**
+   * Returns a sale invoice together with per-line remaining returnable quantities
+   * computed from all previously posted `INV-RET` documents.
+   */
+  async getReturnableInvoice(id: number): Promise<ReturnableInvoice> {
+    const header = await this.invoices.findOneBy({ id });
+    if (!header) {
+      throw new NotFoundException(`Invoice ${id} was not found`);
+    }
+    if (header.invoice_type === 'INV-RET') {
+      throw new BadRequestException('Cannot return a return invoice');
+    }
+
+    const originalLines = await this.details.find({
+      where: { invoice_id: id },
+      order: { line_number: 'ASC' },
+    });
+    const prior = await this.sumPriorReturns(id);
+
+    const invoice = this.toRecord(header, originalLines);
+    const lines: ReturnableInvoiceLine[] = originalLines.map((line) => {
+      const returnedMilli = prior.qtyMilliByDetail.get(line.id) ?? 0;
+      const soldMilli = toMilli(line.quantity);
+      const remainingMilli = Math.max(0, soldMilli - returnedMilli);
+      const refundedGrossCents = prior.grossCentsByDetail.get(line.id) ?? 0;
+
+      return {
+        original_detail_id: line.id,
+        line_number: line.line_number,
+        product: {
+          id: line.product_id,
+          name_en: line.product_name_en,
+          name_ar: line.product_name_ar,
+          barcode: line.barcode,
+          sku: line.sku,
+          category_id: line.category_id,
+          price: line.unit_price,
+          cost_price: 0,
+          vat_rate: line.vat_rate,
+          unit: line.unit,
+          stock_quantity: 0,
+          image: null,
+          color: null,
+        },
+        sold_quantity: line.quantity,
+        already_returned: fromMilli(returnedMilli),
+        remaining_quantity: fromMilli(remainingMilli),
+        unit_price: line.unit_price,
+        vat_rate: line.vat_rate,
+        discount_amount: line.discount_amount,
+        net_amount: line.net_amount,
+        tax_amount: line.tax_amount,
+        line_total: line.line_total,
+        already_refunded_gross: fromCents(refundedGrossCents),
+      };
+    });
+
+    return { invoice, lines };
   }
 
   async create(dto: CreateInvoiceDto): Promise<Invoice> {
@@ -132,6 +245,9 @@ export class InvoicesService {
       invoice_number: invoiceNumber,
       invoice_type: dto.invoice_type,
       paid_status: dto.paid_status ?? null,
+      original_invoice_id: null,
+      invoice_reference: null,
+      return_reason: null,
       created_at: createdAt,
       customer_id: dto.customer_id?.trim() || null,
       customer_name: dto.customer_name?.trim() || null,
@@ -216,6 +332,365 @@ export class InvoicesService {
 
       return this.toRecord(savedHeader, rows);
     });
+  }
+
+  /**
+   * Creates an `INV-RET` credit/return invoice against an existing POS/ERP sale.
+   * Refund prices and VAT rates come strictly from the original invoice snapshot,
+   * never from the current catalog, and remaining quantities are validated under
+   * a row lock on the original invoice so concurrent returns cannot over-return.
+   */
+  async createReturn(dto: CreateInvoiceReturnDto): Promise<Invoice> {
+    const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
+    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+
+    // Merge duplicate detail IDs in case a caller passes the same line twice.
+    const requestedByDetail = new Map<number, number>();
+    for (const item of dto.items) {
+      requestedByDetail.set(
+        item.original_detail_id,
+        (requestedByDetail.get(item.original_detail_id) ?? 0) + toMilli(item.return_quantity),
+      );
+    }
+
+    const createdAt = new Date();
+    const invoiceNumber = await this.nextInvoiceNumber(createdAt, 'RET');
+
+    return this.dataSource.transaction(async (manager) => {
+      const invoiceRepo = manager.getRepository(InvoiceEntity);
+      const original = await invoiceRepo.findOne({
+        where: { id: dto.original_invoice_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!original) {
+        throw new NotFoundException(`Invoice ${dto.original_invoice_id} was not found`);
+      }
+      if (original.invoice_type === 'INV-RET') {
+        throw new BadRequestException('Cannot return a return invoice');
+      }
+
+      const originalLines = await manager.getRepository(InvoiceDetailEntity).find({
+        where: { invoice_id: original.id },
+        order: { line_number: 'ASC' },
+      });
+      const lineById = new Map(originalLines.map((line) => [line.id, line]));
+      const prior = await this.sumPriorReturns(original.id, manager);
+
+      let subtotalCents = 0;
+      let taxCents = 0;
+      let discountCents = 0;
+      let grandCents = 0;
+
+      const stockToRestore = new Map<number, number>();
+      const preparedRows: Array<Omit<InvoiceReturnDetailEntity, 'id' | 'invoice_id'>> = [];
+      let lineNumber = 0;
+
+      for (const [detailId, returnMilli] of requestedByDetail) {
+        const orig = lineById.get(detailId);
+        if (!orig) {
+          throw new BadRequestException(
+            `Invoice line ${detailId} does not belong to invoice ${original.invoice_number}`,
+          );
+        }
+
+        const soldMilli = toMilli(orig.quantity);
+        const alreadyReturnedMilli = prior.qtyMilliByDetail.get(detailId) ?? 0;
+        const remainingMilli = soldMilli - alreadyReturnedMilli;
+
+        if (returnMilli <= 0 || returnMilli > remainingMilli) {
+          throw new BadRequestException(
+            `Return quantity (${fromMilli(returnMilli)}) exceeds remaining returnable quantity (${fromMilli(Math.max(0, remainingMilli))}) for ${orig.product_name_en}`,
+          );
+        }
+
+        const origGrossCents = toCents(orig.line_total);
+        const alreadyRefundedCents = prior.grossCentsByDetail.get(detailId) ?? 0;
+        const origDiscountCents = toCents(orig.discount_amount);
+        const alreadyDiscountCents = prior.discountCentsByDetail.get(detailId) ?? 0;
+
+        // Returning the full remaining line settles exact remaining cents to avoid rounding drift.
+        const refundGrossCents =
+          returnMilli === remainingMilli
+            ? Math.max(0, origGrossCents - alreadyRefundedCents)
+            : Math.round((origGrossCents * returnMilli) / soldMilli);
+        const refundDiscountCents =
+          returnMilli === remainingMilli
+            ? Math.max(0, origDiscountCents - alreadyDiscountCents)
+            : Math.round((origDiscountCents * returnMilli) / soldMilli);
+
+        const { netCents, taxCents: lineTaxCents } = splitInclusiveVat(
+          refundGrossCents,
+          orig.vat_rate,
+        );
+
+        subtotalCents += netCents;
+        taxCents += lineTaxCents;
+        grandCents += refundGrossCents;
+        discountCents += refundDiscountCents;
+
+        const returnQty = fromMilli(returnMilli);
+        stockToRestore.set(
+          orig.product_id,
+          (stockToRestore.get(orig.product_id) ?? 0) + returnQty,
+        );
+
+        preparedRows.push({
+          original_detail_id: orig.id,
+          line_number: ++lineNumber,
+          product_id: orig.product_id,
+          product_name_en: orig.product_name_en,
+          product_name_ar: orig.product_name_ar,
+          barcode: orig.barcode,
+          sku: orig.sku,
+          category_id: orig.category_id,
+          unit: orig.unit,
+          quantity: orig.quantity,
+          unit_price: orig.unit_price,
+          vat_rate: orig.vat_rate,
+          discount_amount: fromCents(refundDiscountCents),
+          line_total: fromCents(refundGrossCents),
+          net_amount: fromCents(netCents),
+          tax_amount: fromCents(lineTaxCents),
+          return_quantity: returnQty,
+        });
+      }
+
+      const paidStatus = dto.paid_status ?? original.paid_status ?? 'Paid';
+      const paymentInput =
+        dto.payment ??
+        (paidStatus === 'Due'
+          ? { method: 'cash' as const, cash_tendered: 0 }
+          : original.payment_method === 'card'
+            ? { method: 'card' as const }
+            : { method: 'cash' as const, cash_tendered: fromCents(grandCents) });
+      const payment = this.buildPayment(paymentInput, grandCents, paidStatus);
+
+      // Look up cost prices and restore shelf stock inside the transaction.
+      const productRepo = manager.getRepository(Product);
+      const restoredProducts = await productRepo.find({
+        where: { id: In([...stockToRestore.keys()]) },
+      });
+      const productById = new Map(restoredProducts.map((p) => [p.id, p]));
+
+      let costPriceTotal = 0;
+      for (const row of preparedRows) {
+        const product = productById.get(row.product_id);
+        if (product) {
+          costPriceTotal += (product.cost_price ?? 0) * row.return_quantity;
+        }
+      }
+      for (const [productId, quantity] of stockToRestore) {
+        if (productById.has(productId)) {
+          await this.catalogService.increaseStock(productId, quantity, manager);
+        }
+      }
+
+      const subtotal = fromCents(subtotalCents);
+      const taxAmount = fromCents(taxCents);
+      const grandTotal = fromCents(grandCents);
+
+      const header: Omit<InvoiceEntity, 'id'> = {
+        invoice_number: invoiceNumber,
+        invoice_type: 'INV-RET',
+        paid_status: paidStatus,
+        original_invoice_id: original.id,
+        invoice_reference: original.invoice_number,
+        return_reason: dto.return_reason?.trim() || null,
+        created_at: createdAt,
+        customer_id: original.customer_id,
+        customer_name: original.customer_name,
+        ...this.salesSnapshot(salesman, branch),
+        subtotal,
+        tax_amount: taxAmount,
+        discount_amount: fromCents(discountCents),
+        grand_total: grandTotal,
+        payment_method: payment.method,
+        cash_tendered: payment.cash_tendered ?? null,
+        cash_change: payment.cash_change ?? null,
+        cash_amount: payment.cash_amount ?? null,
+        card_amount: payment.card_amount ?? null,
+        card_ref: payment.card_ref ?? null,
+        qr_code_data: buildZatcaQrPayload({
+          sellerName: BUSINESS.sellerNameEn,
+          vatNumber: BUSINESS.vatNumber,
+          timestamp: createdAt.toISOString(),
+          total: grandTotal,
+          vatTotal: taxAmount,
+        }),
+      };
+
+      const savedHeader = await invoiceRepo.save(header);
+      const rows = preparedRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
+      await manager.getRepository(InvoiceReturnDetailEntity).insert(rows);
+
+      await this.postReturnAccounting(manager, {
+        createdAt,
+        invoiceNumber,
+        paidStatus,
+        subtotal,
+        taxAmount,
+        grandTotal,
+        costPriceTotal: Math.round(costPriceTotal * 100) / 100,
+      });
+
+      return this.toRecord(savedHeader, rows);
+    });
+  }
+
+  private async sumPriorReturns(
+    originalInvoiceId: number,
+    manager = this.dataSource.manager,
+  ): Promise<{
+    qtyMilliByDetail: Map<number, number>;
+    grossCentsByDetail: Map<number, number>;
+    discountCentsByDetail: Map<number, number>;
+  }> {
+    const priorRows = await manager
+      .getRepository(InvoiceReturnDetailEntity)
+      .createQueryBuilder('ret')
+      .innerJoin('ret.invoice', 'inv')
+      .where('inv.original_invoice_id = :originalInvoiceId', { originalInvoiceId })
+      .getMany();
+
+    const qtyMilliByDetail = new Map<number, number>();
+    const grossCentsByDetail = new Map<number, number>();
+    const discountCentsByDetail = new Map<number, number>();
+
+    for (const row of priorRows) {
+      qtyMilliByDetail.set(
+        row.original_detail_id,
+        (qtyMilliByDetail.get(row.original_detail_id) ?? 0) + toMilli(row.return_quantity),
+      );
+      grossCentsByDetail.set(
+        row.original_detail_id,
+        (grossCentsByDetail.get(row.original_detail_id) ?? 0) + toCents(row.line_total),
+      );
+      discountCentsByDetail.set(
+        row.original_detail_id,
+        (discountCentsByDetail.get(row.original_detail_id) ?? 0) + toCents(row.discount_amount),
+      );
+    }
+
+    return { qtyMilliByDetail, grossCentsByDetail, discountCentsByDetail };
+  }
+
+  private async postReturnAccounting(
+    manager: ReturnType<DataSource['createEntityManager']>,
+    entry: {
+      createdAt: Date;
+      invoiceNumber: string;
+      paidStatus: 'Paid' | 'Due';
+      subtotal: number;
+      taxAmount: number;
+      grandTotal: number;
+      costPriceTotal: number;
+    },
+  ): Promise<void> {
+    const parent = entry.paidStatus === 'Due' ? 'Credit Sales Return' : 'Cash Sales Return';
+    const accountLinks = await manager
+      .getRepository(AccountLink)
+      .find({ where: { parent } });
+    const linkByChild = new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
+    const transactionDate = entry.createdAt.toISOString().slice(0, 10);
+
+    const txRows =
+      entry.paidStatus === 'Due'
+        ? [
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'A/R-Credit',
+              account_code: linkByChild.get('A/R-Credit') ?? '',
+              debit: 0,
+              credit: entry.grandTotal,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'Sales-Debit',
+              account_code: linkByChild.get('Sales-Debit') ?? '',
+              debit: entry.subtotal,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'VAT Receivable',
+              account_code: linkByChild.get('VAT Receivable') ?? '',
+              debit: entry.taxAmount,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'Stock-Debit',
+              account_code: linkByChild.get('Stock-Debit') ?? '',
+              debit: entry.costPriceTotal,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'COS-Credit',
+              account_code: linkByChild.get('COS-Credit') ?? '',
+              debit: 0,
+              credit: entry.costPriceTotal,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+          ]
+        : [
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'Sales-Debit',
+              account_code: linkByChild.get('Sales-Debit') ?? '',
+              debit: entry.subtotal,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'VAT Receivable',
+              account_code: linkByChild.get('VAT Receivable') ?? '',
+              debit: entry.taxAmount,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'Cash/Bank',
+              account_code: linkByChild.get('Cash/Bank') ?? '',
+              debit: 0,
+              credit: entry.grandTotal,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'Stock-Debit',
+              account_code: linkByChild.get('Stock-Debit') ?? '',
+              debit: entry.costPriceTotal,
+              credit: 0,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+            {
+              date: transactionDate,
+              transaction_type: parent,
+              transaction_sub_type: 'COS-Debit',
+              account_code: linkByChild.get('COS-Debit') ?? '',
+              debit: 0,
+              credit: entry.costPriceTotal,
+              transaction_ref_no: entry.invoiceNumber,
+            },
+          ];
+
+    await manager.getRepository(AccountTransactionDetail).insert(txRows);
   }
 
   /**
@@ -409,13 +884,13 @@ export class InvoicesService {
     }));
   }
 
-  private async nextInvoiceNumber(date: Date): Promise<string> {
+  private async nextInvoiceNumber(date: Date, code: 'INV' | 'RET' = 'INV'): Promise<string> {
     const day = [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
       String(date.getDate()).padStart(2, '0'),
     ].join('');
-    const prefix = `INV-${day}-`;
+    const prefix = `${code}-${day}-`;
 
     const last = await this.invoices
       .createQueryBuilder('invoice')
@@ -475,10 +950,12 @@ export class InvoicesService {
   /** Maps a header plus its stored lines back to the API invoice shape. */
   private toRecord(
     header: InvoiceEntity,
-    lines: Array<Omit<InvoiceDetailEntity, 'id'>>,
+    lines: Array<Omit<InvoiceDetailEntity, 'id'> | Omit<InvoiceReturnDetailEntity, 'id'>>,
   ): Invoice {
     const orderedLines = [...lines].sort((a, b) => a.line_number - b.line_number);
     const items: InvoiceLine[] = orderedLines.map((line) => {
+      const isReturnLine = 'return_quantity' in line;
+      const lineQuantity = isReturnLine ? line.return_quantity : line.quantity;
       const product: ProductRecord = {
         id: line.product_id,
         name_en: line.product_name_en,
@@ -496,8 +973,15 @@ export class InvoicesService {
       };
       return {
         id: line.product_id,
+        ...(isReturnLine
+          ? {
+              original_detail_id: line.original_detail_id,
+              sold_quantity: line.quantity,
+              return_quantity: line.return_quantity,
+            }
+          : {}),
         product,
-        quantity: line.quantity,
+        quantity: lineQuantity,
         unit_price: line.unit_price,
         discount_amount: line.discount_amount,
         net_amount: line.net_amount,
@@ -518,6 +1002,9 @@ export class InvoicesService {
       invoice_number: header.invoice_number,
       invoice_type: header.invoice_type,
       paid_status: header.paid_status,
+      original_invoice_id: header.original_invoice_id,
+      invoice_reference: header.invoice_reference,
+      return_reason: header.return_reason,
       created_at: header.created_at.toISOString(),
       customer_id: header.customer_id,
       customer_name:

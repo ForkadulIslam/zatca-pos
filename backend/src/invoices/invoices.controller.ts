@@ -1,6 +1,10 @@
 import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
 import { idSchema } from '../common/validation.js';
 import {
+  createInvoiceReturnSchema,
+  type CreateInvoiceReturnDto,
+} from './dto/create-invoice-return.dto.js';
+import {
   createInvoiceSchema,
   updateInvoiceSchema,
   type CreateInvoiceDto,
@@ -27,6 +31,16 @@ export class InvoicesController {
     return this.invoicesService.findErpInvoices();
   }
 
+  @Get('returns')
+  findAllReturns() {
+    return this.invoicesService.findReturnInvoices();
+  }
+
+  @Get(':id/returnable')
+  findReturnable(@Param('id', { schema: idSchema }) id: number) {
+    return this.invoicesService.getReturnableInvoice(id);
+  }
+
   @Get(':id')
   findOne(@Param('id', { schema: idSchema }) id: number) {
     return this.invoicesService.findOne(id);
@@ -35,6 +49,11 @@ export class InvoicesController {
   @Post()
   create(@Body({ schema: createInvoiceSchema }) body: CreateInvoiceDto) {
     return this.invoicesService.create(body);
+  }
+
+  @Post('returns')
+  createReturn(@Body({ schema: createInvoiceReturnSchema }) body: CreateInvoiceReturnDto) {
+    return this.invoicesService.createReturn(body);
   }
 
   @Put(':id')

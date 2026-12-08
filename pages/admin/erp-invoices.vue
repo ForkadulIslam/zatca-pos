@@ -128,14 +128,24 @@
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ invoice.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ invoice.grand_total.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end">
-                <button
-                  @click="openInvoice(invoice)"
-                  class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors inline-flex items-center gap-1.5"
-                  :title="t('editInvoice')"
-                >
-                  <SquarePen class="w-3.5 h-3.5" />
-                  <span>{{ t('editBtn') }}</span>
-                </button>
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <button
+                    @click="openInvoice(invoice)"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors inline-flex items-center gap-1.5"
+                    :title="t('editInvoice')"
+                  >
+                    <SquarePen class="w-3.5 h-3.5" />
+                    <span>{{ t('editBtn') }}</span>
+                  </button>
+                  <button
+                    @click="returnInvoice(invoice)"
+                    class="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 transition-colors inline-flex items-center gap-1.5"
+                    :title="t('returnInvoiceTab')"
+                  >
+                    <RotateCcw class="w-3.5 h-3.5" />
+                    <span>{{ t('returnBtn') }}</span>
+                  </button>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -155,13 +165,31 @@
               <span class="text-[10px] font-bold text-slate-400">{{ t('sar') }}</span>
             </p>
           </div>
-          <div class="flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
-            <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
-              {{ isRtl ? invoice.cashier_name_ar : invoice.cashier_name_en }}
-            </span>
-            <span class="inline-flex px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70">
-              {{ paymentLabel(invoice) }}
-            </span>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+              <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
+                {{ isRtl ? invoice.cashier_name_ar : invoice.cashier_name_en }}
+              </span>
+              <span class="inline-flex px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70">
+                {{ paymentLabel(invoice) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                @click="openInvoice(invoice)"
+                class="h-7 px-2 rounded-lg border border-slate-200 text-slate-600 text-[10px] font-bold hover:bg-blue-50 hover:text-blue-700 inline-flex items-center gap-1"
+              >
+                <SquarePen class="w-3 h-3" />
+                <span>{{ t('editBtn') }}</span>
+              </button>
+              <button
+                @click="returnInvoice(invoice)"
+                class="h-7 px-2 rounded-lg border border-rose-200 text-rose-600 text-[10px] font-bold hover:bg-rose-50 hover:text-rose-700 inline-flex items-center gap-1"
+              >
+                <RotateCcw class="w-3 h-3" />
+                <span>{{ t('returnBtn') }}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -177,7 +205,7 @@
 </template>
 
 <script setup lang="ts">
-import { Receipt, RefreshCw, AlertTriangle, SquarePen } from 'lucide-vue-next'
+import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ServerInvoice } from '~/types/order'
 
@@ -246,6 +274,10 @@ function paymentLabel(invoice: ServerInvoice): string {
 
 function openInvoice(invoice: ServerInvoice) {
   navigateTo({ path: '/admin/erp-invoice', query: { edit: String(invoice.id) } })
+}
+
+function returnInvoice(invoice: ServerInvoice) {
+  navigateTo({ path: '/admin/return-invoice', query: { invoiceId: String(invoice.id) } })
 }
 
 function formatDate(value: string): string {
