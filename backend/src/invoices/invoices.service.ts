@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, Repository, type EntityManager } from 'typeorm';
 import { BranchService } from '../branch/branch.service.js';
 import type { Product as ProductRecord } from '../catalog/catalog.types.js';
 import { CatalogService } from '../catalog/catalog.service.js';
@@ -265,10 +265,7 @@ export class InvoicesService {
     );
 
     // Load account links once, outside the write transaction.
-    const accountLinks = await this.dataSource.manager
-      .getRepository(AccountLink)
-      .find({ where: { parent: 'Cash Sales' } });
-    const linkByChild = new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
+    const linkByChild = await this.loadAccountLinks(this.dataSource.manager);
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
     return this.dataSource.transaction(async (manager) => {
@@ -280,54 +277,14 @@ export class InvoicesService {
       await manager.getRepository(InvoiceDetailEntity).insert(rows);
 
       // Trigger: write accounting transaction details from account_links.
-      const transactionDate = createdAt.toISOString().slice(0, 10);
-      const txRows = [
-        {
-          date: transactionDate,
-          transaction_type: 'Cash Sales',
-          transaction_sub_type: 'Cash-Debit',
-          account_code: linkByChild.get('Cash-Debit') ?? '',
-          debit: grandTotal,
-          credit: 0,
-          transaction_ref_no: invoiceNumber,
-        },
-        {
-          date: transactionDate,
-          transaction_type: 'Cash Sales',
-          transaction_sub_type: 'Sales-Credit',
-          account_code: linkByChild.get('Sales-Credit') ?? '',
-          debit: 0,
-          credit: subtotal,
-          transaction_ref_no: invoiceNumber,
-        },
-        {
-          date: transactionDate,
-          transaction_type: 'Cash Sales',
-          transaction_sub_type: 'COS-Debit',
-          account_code: linkByChild.get('COS-Debit') ?? '',
-          debit: costPriceTotal,
-          credit: 0,
-          transaction_ref_no: invoiceNumber,
-        },
-        {
-          date: transactionDate,
-          transaction_type: 'Cash Sales',
-          transaction_sub_type: 'Stock-Credit',
-          account_code: linkByChild.get('Stock-Credit') ?? '',
-          debit: 0,
-          credit: costPriceTotal,
-          transaction_ref_no: invoiceNumber,
-        },
-        {
-          date: transactionDate,
-          transaction_type: 'Cash Sales',
-          transaction_sub_type: 'VAT Payable',
-          account_code: linkByChild.get('VAT Payable') ?? '',
-          debit: 0,
-          credit: taxAmount,
-          transaction_ref_no: invoiceNumber,
-        },
-      ];
+      const txRows = this.buildSalesTransactionRows(linkByChild, {
+        transactionDate: createdAt.toISOString().slice(0, 10),
+        invoiceNumber,
+        subtotal,
+        taxAmount,
+        grandTotal,
+        costPriceTotal,
+      });
       await manager.getRepository(AccountTransactionDetail).insert(txRows);
 
       return this.toRecord(savedHeader, rows);
@@ -704,6 +661,12 @@ export class InvoicesService {
     const branch = await this.branchService.findOneOrFail(salesman.branch_id);
     const priced = await this.priceInvoice(dto);
     const detailRows = this.buildDetailRows(priced.pricedLines);
+    const totals = this.totalsSnapshot(priced);
+    // Cost price of invoice items from the product table.
+    const costPriceTotal = priced.pricedLines.reduce(
+      (sum, line) => sum + (line.product.cost_price ?? 0) * line.quantity,
+      0,
+    );
 
     return this.dataSource.transaction(async (manager) => {
       const invoices = manager.getRepository(InvoiceEntity);
@@ -737,7 +700,7 @@ export class InvoicesService {
         }
       }
 
-      Object.assign(header, this.salesSnapshot(salesman, branch), this.totalsSnapshot(priced), {
+      Object.assign(header, this.salesSnapshot(salesman, branch), totals, {
         paid_status: dto.paid_status ?? header.paid_status,
       });
       if (dto.customer_id !== undefined) {
@@ -753,6 +716,56 @@ export class InvoicesService {
       await manager.getRepository(InvoiceDetailEntity).delete({ invoice_id: id });
       const rows = detailRows.map((row) => ({ ...row, invoice_id: id }));
       await manager.getRepository(InvoiceDetailEntity).insert(rows);
+
+      // Keep the accounting transaction rows in step with the edited sale by
+      // updating the rows written when the invoice was created. Each row keeps
+      // its id (and created_at); only the amounts, date and account are rewritten.
+      const txRepo = manager.getRepository(AccountTransactionDetail);
+      const linkByChild = await this.loadAccountLinks(manager);
+      const txRows = this.buildSalesTransactionRows(linkByChild, {
+        transactionDate: header.created_at.toISOString().slice(0, 10),
+        invoiceNumber: header.invoice_number,
+        subtotal: totals.subtotal,
+        taxAmount: totals.tax_amount,
+        grandTotal: totals.grand_total,
+        costPriceTotal,
+      });
+      const existing = await txRepo.find({
+        where: { transaction_ref_no: header.invoice_number },
+      });
+      // Match on the sub-type, the stable key of each leg of the entry.
+      const matchBySubType = new Map(
+        existing.map((row) => [row.transaction_sub_type ?? '', row]),
+      );
+      const updated: AccountTransactionDetail[] = [];
+      const missing: Array<Partial<AccountTransactionDetail>> = [];
+      for (const row of txRows) {
+        const savedRow = matchBySubType.get(row.transaction_sub_type ?? '');
+        if (!savedRow) {
+          missing.push(row);
+          continue;
+        }
+        savedRow.date = row.date ?? savedRow.date;
+        savedRow.transaction_type = row.transaction_type ?? savedRow.transaction_type;
+        savedRow.account_code = row.account_code ?? savedRow.account_code;
+        savedRow.debit = row.debit ?? 0;
+        savedRow.credit = row.credit ?? 0;
+        updated.push(savedRow);
+        matchBySubType.delete(row.transaction_sub_type ?? '');
+      }
+      if (updated.length > 0) {
+        await txRepo.save(updated);
+      }
+      // A leg that was never posted (e.g. a legacy invoice) gets inserted, and
+      // a leg that no longer belongs to the entry is removed, so the set stays
+      // balanced at exactly one row per sub-type.
+      if (missing.length > 0) {
+        await txRepo.insert(missing);
+      }
+      if (matchBySubType.size > 0) {
+        await txRepo.remove([...matchBySubType.values()]);
+      }
+
       return this.toRecord(savedHeader, rows);
     });
   }
@@ -819,6 +832,79 @@ export class InvoicesService {
       discountCents,
       payment,
     };
+  }
+
+  /** Account code per sub-type for the "Cash Sales" transaction type. */
+  private async loadAccountLinks(manager: EntityManager): Promise<Map<string, string>> {
+    const accountLinks = await manager
+      .getRepository(AccountLink)
+      .find({ where: { parent: 'Cash Sales' } });
+    return new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
+  }
+
+  /**
+   * The double-entry rows for a sale, keyed off `account_links`. Used both when
+   * an invoice is created and when it is edited, so the ledger always matches
+   * the invoice header totals.
+   */
+  private buildSalesTransactionRows(
+    linkByChild: Map<string, string>,
+    totals: {
+      transactionDate: string;
+      invoiceNumber: string;
+      subtotal: number;
+      taxAmount: number;
+      grandTotal: number;
+      costPriceTotal: number;
+    },
+  ): Array<Partial<AccountTransactionDetail>> {
+    return [
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Cash Sales',
+        transaction_sub_type: 'Cash-Debit',
+        account_code: linkByChild.get('Cash-Debit') ?? '',
+        debit: totals.grandTotal,
+        credit: 0,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Cash Sales',
+        transaction_sub_type: 'Sales-Credit',
+        account_code: linkByChild.get('Sales-Credit') ?? '',
+        debit: 0,
+        credit: totals.subtotal,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Cash Sales',
+        transaction_sub_type: 'COS-Debit',
+        account_code: linkByChild.get('COS-Debit') ?? '',
+        debit: totals.costPriceTotal,
+        credit: 0,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Cash Sales',
+        transaction_sub_type: 'Stock-Credit',
+        account_code: linkByChild.get('Stock-Credit') ?? '',
+        debit: 0,
+        credit: totals.costPriceTotal,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Cash Sales',
+        transaction_sub_type: 'VAT Payable',
+        account_code: linkByChild.get('VAT Payable') ?? '',
+        debit: 0,
+        credit: totals.taxAmount,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+    ];
   }
 
   /** Snapshot columns that record who sold and from which branch. */
