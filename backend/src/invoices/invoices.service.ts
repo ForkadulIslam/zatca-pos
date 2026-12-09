@@ -264,8 +264,13 @@ export class InvoicesService {
       0,
     );
 
+    // A due (credit) sale debits the receivable instead of cash, so it posts a
+    // separate set of legs from the "Credit Sales" parent.
+    const isCreditSale = dto.paid_status === 'Due';
+    const transactionType = isCreditSale ? 'Credit Sales' : 'Cash Sales';
+
     // Load account links once, outside the write transaction.
-    const linkByChild = await this.loadAccountLinks(this.dataSource.manager);
+    const linkByChild = await this.loadAccountLinks(this.dataSource.manager, transactionType);
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
     return this.dataSource.transaction(async (manager) => {
@@ -276,15 +281,19 @@ export class InvoicesService {
       const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
       await manager.getRepository(InvoiceDetailEntity).insert(rows);
 
-      // Trigger: write accounting transaction details from account_links.
-      const txRows = this.buildSalesTransactionRows(linkByChild, {
+      // Trigger: write accounting transaction details from account_links. Paid
+      // sales post to cash; due sales post to the customer receivable.
+      const txTotals = {
         transactionDate: createdAt.toISOString().slice(0, 10),
         invoiceNumber,
         subtotal,
         taxAmount,
         grandTotal,
         costPriceTotal,
-      });
+      };
+      const txRows = isCreditSale
+        ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
+        : this.buildSalesTransactionRows(linkByChild, txTotals);
       await manager.getRepository(AccountTransactionDetail).insert(txRows);
 
       return this.toRecord(savedHeader, rows);
@@ -721,15 +730,22 @@ export class InvoicesService {
       // updating the rows written when the invoice was created. Each row keeps
       // its id (and created_at); only the amounts, date and account are rewritten.
       const txRepo = manager.getRepository(AccountTransactionDetail);
-      const linkByChild = await this.loadAccountLinks(manager);
-      const txRows = this.buildSalesTransactionRows(linkByChild, {
+      const isCreditSale = header.paid_status === 'Due';
+      const linkByChild = await this.loadAccountLinks(
+        manager,
+        isCreditSale ? 'Credit Sales' : 'Cash Sales',
+      );
+      const txTotals = {
         transactionDate: header.created_at.toISOString().slice(0, 10),
         invoiceNumber: header.invoice_number,
         subtotal: totals.subtotal,
         taxAmount: totals.tax_amount,
         grandTotal: totals.grand_total,
         costPriceTotal,
-      });
+      };
+      const txRows = isCreditSale
+        ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
+        : this.buildSalesTransactionRows(linkByChild, txTotals);
       const existing = await txRepo.find({
         where: { transaction_ref_no: header.invoice_number },
       });
@@ -834,11 +850,14 @@ export class InvoicesService {
     };
   }
 
-  /** Account code per sub-type for the "Cash Sales" transaction type. */
-  private async loadAccountLinks(manager: EntityManager): Promise<Map<string, string>> {
+  /** Account code per sub-type for a transaction type's parent in `account_links`. */
+  private async loadAccountLinks(
+    manager: EntityManager,
+    parent: 'Cash Sales' | 'Credit Sales' = 'Cash Sales',
+  ): Promise<Map<string, string>> {
     const accountLinks = await manager
       .getRepository(AccountLink)
-      .find({ where: { parent: 'Cash Sales' } });
+      .find({ where: { parent } });
     return new Map(accountLinks.map((link) => [link.child, link.account_code ?? '']));
   }
 
@@ -898,6 +917,70 @@ export class InvoicesService {
       {
         date: totals.transactionDate,
         transaction_type: 'Cash Sales',
+        transaction_sub_type: 'VAT Payable',
+        account_code: linkByChild.get('VAT Payable') ?? '',
+        debit: 0,
+        credit: totals.taxAmount,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+    ];
+  }
+
+  /**
+   * The double-entry rows for a due (credit) sale: the customer receivable is
+   * debited instead of cash, and everything else mirrors a cash sale.
+   */
+  private buildCreditSalesTransactionRows(
+    linkByChild: Map<string, string>,
+    totals: {
+      transactionDate: string;
+      invoiceNumber: string;
+      subtotal: number;
+      taxAmount: number;
+      grandTotal: number;
+      costPriceTotal: number;
+    },
+  ): Array<Partial<AccountTransactionDetail>> {
+    return [
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Credit Sales',
+        transaction_sub_type: 'A/R-Debit',
+        account_code: linkByChild.get('A/R-Debit') ?? '',
+        debit: totals.grandTotal,
+        credit: 0,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Credit Sales',
+        transaction_sub_type: 'Sales-Credit',
+        account_code: linkByChild.get('Sales-Credit') ?? '',
+        debit: 0,
+        credit: totals.subtotal,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Credit Sales',
+        transaction_sub_type: 'COS-Debit',
+        account_code: linkByChild.get('COS-Debit') ?? '',
+        debit: totals.costPriceTotal,
+        credit: 0,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Credit Sales',
+        transaction_sub_type: 'Stock-Credit',
+        account_code: linkByChild.get('Stock-Credit') ?? '',
+        debit: 0,
+        credit: totals.costPriceTotal,
+        transaction_ref_no: totals.invoiceNumber,
+      },
+      {
+        date: totals.transactionDate,
+        transaction_type: 'Credit Sales',
         transaction_sub_type: 'VAT Payable',
         account_code: linkByChild.get('VAT Payable') ?? '',
         debit: 0,
