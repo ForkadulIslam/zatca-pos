@@ -307,7 +307,8 @@ async function selectInvoiceById(invoiceId: number) {
         base_remaining_quantity: line.base_remaining_quantity ?? line.remaining_quantity,
         return_units: returnUnits,
         return_unit_id: soldUnit?.unit_id ?? line.unit_id ?? null,
-        return_quantity: line.remaining_quantity,
+        // Start at 0 so a full return is never submitted by accident.
+        return_quantity: 0,
         unit_price: line.unit_price,
         vat_rate: line.vat_rate,
         discount_amount: line.discount_amount,
