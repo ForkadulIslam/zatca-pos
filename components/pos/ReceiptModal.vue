@@ -9,6 +9,7 @@ import QRCode from 'qrcode'
 import type { Invoice } from '~/types/order'
 import { useLanguage } from '~/composables/useLanguage'
 import { formatVatRates } from '~/utils/money'
+import { formatQuantity } from '~/utils/units'
 
 const props = defineProps<{
   invoice: Invoice | null
@@ -150,7 +151,9 @@ onUnmounted(() => {
                     <div>{{ isRtl ? item.product.name_ar : item.product.name_en }}</div>
                     <div class="text-[9px] text-slate-500 font-mono tabular-nums">@ {{ item.unit_price.toFixed(2) }}</div>
                   </td>
-                  <td class="py-1.5 text-center font-bold tabular-nums">{{ item.quantity }}</td>
+                  <td class="py-1.5 text-center font-bold tabular-nums whitespace-nowrap">
+                    {{ formatQuantity(item.quantity) }}<span class="text-[9px] text-slate-500 font-sans"> {{ item.unit_code }}</span>
+                  </td>
                   <td class="py-1.5 text-end font-bold font-mono tabular-nums">
                     {{ ((item.unit_price * item.quantity) - item.discount_amount).toFixed(2) }}
                   </td>

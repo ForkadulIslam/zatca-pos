@@ -384,4 +384,132 @@ describe('Bakala POS API (e2e)', () => {
       ]),
     );
   });
+
+  it('supports multi-unit products, barcode lookup, stock conversion and return restoration', async () => {
+    const unitsRes = await request(app.getHttpServer()).get('/api/units').expect(200);
+    const unitsList = unitsRes.body as Array<{ id: number; code: string }>;
+    const pcs = unitsList.find((u) => u.code === 'PCS')!;
+    const doz = unitsList.find((u) => u.code === 'DOZ')!;
+    const ctn = unitsList.find((u) => u.code === 'CTN')!;
+    expect(pcs && doz && ctn).toBeTruthy();
+
+    const category = await request(app.getHttpServer())
+      .post('/api/categories')
+      .send({ name_en: `UoM Cat ${suffix}`, name_ar: `تصنيف ${suffix}` })
+      .expect(201);
+
+    const pcsBarcode = `88${suffix}01`;
+    const dozBarcode = `88${suffix}02`;
+    const ctnBarcode = `88${suffix}03`;
+
+    const productRes = await request(app.getHttpServer())
+      .post('/api/products')
+      .send({
+        name_en: `Juice Box ${suffix}`,
+        name_ar: `عصير ${suffix}`,
+        barcode: pcsBarcode,
+        sku: `UOM-${suffix}`,
+        category_id: category.body.id,
+        base_unit_id: pcs.id,
+        price: 3,
+        cost_price: 2,
+        stock_quantity: 50,
+        units: [
+          {
+            unit_id: pcs.id,
+            conversion_factor: 1,
+            barcode: pcsBarcode,
+            sale_price: 3,
+            cost_price: 2,
+            can_sell: true,
+            can_purchase: true,
+            is_default_sale: true,
+            is_default_purchase: false,
+          },
+          {
+            unit_id: doz.id,
+            conversion_factor: 12,
+            barcode: dozBarcode,
+            sale_price: 32,
+            cost_price: 22,
+            can_sell: true,
+            can_purchase: true,
+            is_default_sale: false,
+            is_default_purchase: false,
+          },
+          {
+            unit_id: ctn.id,
+            conversion_factor: 24,
+            barcode: ctnBarcode,
+            sale_price: 60,
+            cost_price: 40,
+            can_sell: false,
+            can_purchase: true,
+            is_default_sale: false,
+            is_default_purchase: true,
+          },
+        ],
+      })
+      .expect(201);
+
+    const productId = productRes.body.id as number;
+    expect(productRes.body.units).toHaveLength(3);
+
+    // Packaging barcode resolves the exact unit.
+    const scanDoz = await request(app.getHttpServer())
+      .get(`/api/products/barcode/${dozBarcode}`)
+      .expect(200);
+    expect(scanDoz.body).toMatchObject({ id: productId, matched_unit_id: doz.id });
+
+    // Selling a purchase-only unit (Carton) is rejected.
+    await request(app.getHttpServer())
+      .post('/api/invoices')
+      .send({
+        salesman_id: salesmanId,
+        items: [{ product_id: productId, unit_id: ctn.id, quantity: 1 }],
+        payment: { method: 'cash', cash_tendered: 100 },
+      })
+      .expect(400);
+
+    // Selling 1 DOZ (32) + 2 PCS (6) = 38 SAR, deducting 12 + 2 = 14 base PCS.
+    const saleRes = await request(app.getHttpServer())
+      .post('/api/invoices')
+      .send({
+        salesman_id: salesmanId,
+        items: [
+          { product_id: productId, unit_id: doz.id, quantity: 1 },
+          { product_id: productId, unit_id: pcs.id, quantity: 2 },
+        ],
+        payment: { method: 'cash', cash_tendered: 50 },
+      })
+      .expect(201);
+    expect(saleRes.body.grand_total).toBe(38);
+
+    const afterSale = await request(app.getHttpServer())
+      .get(`/api/products/${productId}`)
+      .expect(200);
+    expect(afterSale.body.stock_quantity).toBe(36);
+
+    // Return the 1 DOZ line -> restores 12 base PCS (36 + 12 = 48).
+    const returnable = await request(app.getHttpServer())
+      .get(`/api/invoices/${saleRes.body.id}/returnable`)
+      .expect(200);
+    const dozLine = (returnable.body.lines as Array<{ original_detail_id: number; unit_id: number }>)
+      .find((l) => l.unit_id === doz.id)!;
+
+    const retRes = await request(app.getHttpServer())
+      .post('/api/invoices/returns')
+      .send({
+        original_invoice_id: saleRes.body.id,
+        salesman_id: salesmanId,
+        items: [{ original_detail_id: dozLine.original_detail_id, return_quantity: 1 }],
+      })
+      .expect(201);
+    expect(retRes.body.grand_total).toBe(32);
+
+    const afterReturn = await request(app.getHttpServer())
+      .get(`/api/products/${productId}`)
+      .expect(200);
+    expect(afterReturn.body.stock_quantity).toBe(48);
+  });
 });

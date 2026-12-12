@@ -13,8 +13,10 @@ import { idSchema } from '../common/validation.js';
 import { CatalogService } from './catalog.service.js';
 import {
   createProductSchema,
+  stockAdjustSchema,
   updateProductSchema,
   type CreateProductDto,
+  type StockAdjustDto,
   type UpdateProductDto,
 } from './dto/product.dto.js';
 import { productQuerySchema, type ProductQuery } from './dto/product-query.dto.js';
@@ -49,6 +51,15 @@ export class ProductsController {
     @Body({ schema: updateProductSchema }) body: UpdateProductDto,
   ) {
     return this.catalogService.updateProduct(id, body);
+  }
+
+  /** Receives, writes off or corrects stock in any unit of the product. */
+  @Patch(':id/stock')
+  adjustStock(
+    @Param('id', { schema: idSchema }) id: number,
+    @Body({ schema: stockAdjustSchema }) body: StockAdjustDto,
+  ) {
+    return this.catalogService.adjustStock(id, body);
   }
 
   @Delete(':id')

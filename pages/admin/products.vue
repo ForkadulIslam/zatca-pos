@@ -275,8 +275,25 @@ async function handleDelete(product: Product) {
                   {{ product.stock_quantity }}
                 </span>
               </td>
-              <td class="hidden sm:table-cell px-4 py-3 text-end text-[10px] uppercase text-slate-400 font-mono">
-                {{ product.unit }}
+              <td class="hidden sm:table-cell px-4 py-3 text-end">
+                <div class="inline-flex flex-col items-end gap-1">
+                  <span class="text-[10px] uppercase text-slate-600 font-bold font-mono">
+                    {{ product.base_unit?.code ?? product.unit }}
+                  </span>
+                  <div
+                    v-if="(product.units?.length ?? 0) > 1"
+                    class="flex flex-wrap justify-end gap-1"
+                  >
+                    <span
+                      v-for="pu in product.units!.filter((u) => u.unit_id !== product.base_unit_id)"
+                      :key="pu.id"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] font-mono text-slate-600"
+                      :title="`${pu.unit?.name_en ?? ''} (${pu.can_sell ? t('canSellLabel') : ''}${pu.can_sell && pu.can_purchase ? ' / ' : ''}${pu.can_purchase ? t('canPurchaseLabel') : ''})`"
+                    >
+                      {{ pu.unit?.code ?? pu.unit_id }} ×{{ pu.conversion_factor }}
+                    </span>
+                  </div>
+                </div>
               </td>
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-1.5">
@@ -321,7 +338,20 @@ async function handleDelete(product: Product) {
                   ? 'bg-amber-50 text-amber-700 border-amber-200/60'
                   : 'bg-rose-50 text-rose-700 border-rose-200/60'"
             >
-              {{ product.stock_quantity }} {{ product.unit }}
+              {{ product.stock_quantity }} {{ product.base_unit?.code ?? product.unit }}
+            </span>
+          </div>
+
+          <div
+            v-if="(product.units?.length ?? 0) > 1"
+            class="flex flex-wrap gap-1"
+          >
+            <span
+              v-for="pu in product.units!.filter((u) => u.unit_id !== product.base_unit_id)"
+              :key="pu.id"
+              class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-[9px] font-mono text-slate-600"
+            >
+              {{ pu.unit?.code ?? pu.unit_id }} ×{{ pu.conversion_factor }}
             </span>
           </div>
 
@@ -378,6 +408,7 @@ async function handleDelete(product: Product) {
       :is-open="modalOpen"
       :product="editing"
       :categories="filterCategories"
+      :units="store.units"
       :submitting="submitting"
       :error="modalError"
       @close="closeModal"

@@ -3,6 +3,7 @@ import type { Product } from '~/types/product'
 import type { CartItem, CartSummary } from '~/types/cart'
 import type { ServerInvoice } from '~/types/order'
 import { calculateCartTotals, formatVatRates, fromCents, toCents } from '~/utils/money'
+import { cartLineKey, defaultSaleUnit, type SaleUnit } from '~/utils/units'
 
 export const useCartStore = defineStore('cart', () => {
   const items = ref<CartItem[]>([])
@@ -43,58 +44,120 @@ export const useCartStore = defineStore('cart', () => {
     item.discount_amount = fromCents(Math.min(Math.max(0, toCents(item.discount_amount)), lineCents))
   }
 
-  function addItem(product: Product, quantity = 1) {
-    const existingIndex = items.value.findIndex(item => item.product.id === product.id)
-    if (existingIndex > -1) {
-      items.value[existingIndex].quantity += quantity
+  /** Base units (stock units) this product already has in the cart. */
+  function baseQuantityInCart(productId: number): number {
+    return items.value
+      .filter(item => item.product.id === productId)
+      .reduce((sum, item) => sum + item.quantity * item.conversion_factor, 0)
+  }
+
+  /** Base units still sellable for this product (stock minus the cart). */
+  function availableBaseQuantity(product: Product): number {
+    return Math.max(0, product.stock_quantity - baseQuantityInCart(product.id))
+  }
+
+  /** Maximum quantity of a given unit that can still be added. */
+  function maxQuantityForUnit(product: Product, unit: SaleUnit): number {
+    const factor = unit.conversion_factor > 0 ? unit.conversion_factor : 1
+    const raw = availableBaseQuantity(product) / factor
+    const capped = unit.allow_fraction ? Math.floor(raw * 1000) / 1000 : Math.floor(raw)
+    return Number.isFinite(capped) ? Math.max(0, capped) : 0
+  }
+
+  /** Maximum editable quantity for an existing line (its own quantity included). */
+  function maxQuantityForLine(item: CartItem): number {
+    const unit: SaleUnit = {
+      unit_id: item.unit_id,
+      unit_code: item.unit_code,
+      label_en: item.unit_code,
+      label_ar: item.unit_code,
+      conversion_factor: item.conversion_factor,
+      sale_price: item.unit_price,
+      allow_fraction: item.allow_fraction,
+      is_default: false
+    }
+    const otherBase = baseQuantityInCart(item.product.id) - item.quantity * item.conversion_factor
+    const factor = item.conversion_factor > 0 ? item.conversion_factor : 1
+    const raw = Math.max(0, item.product.stock_quantity - otherBase) / factor
+    return item.allow_fraction ? Math.floor(raw * 1000) / 1000 : Math.floor(raw)
+  }
+
+  /**
+   * Adds a product sold in a specific unit. Pass the chosen unit (from the
+   * product's sellable units); without one the default sale unit is used.
+   */
+  function addItem(
+    product: Product,
+    unit: SaleUnit | null = null,
+    quantity = 1
+  ): boolean {
+    const resolved = unit ?? defaultSaleUnit(product)
+    const qty = resolved.allow_fraction ? quantity : Math.trunc(quantity)
+    if (qty <= 0) return false
+    if (maxQuantityForUnit(product, resolved) < qty) return false
+
+    const id = cartLineKey(product.id, resolved.unit_id)
+    const existing = items.value.find(item => item.id === id)
+    if (existing) {
+      existing.quantity += qty
+      clampItemDiscount(existing)
+      return true
+    }
+
+    items.value.push({
+      id,
+      product,
+      unit_id: resolved.unit_id,
+      unit_code: resolved.unit_code,
+      conversion_factor: resolved.conversion_factor > 0 ? resolved.conversion_factor : 1,
+      allow_fraction: resolved.allow_fraction,
+      quantity: qty,
+      unit_price: resolved.sale_price,
+      discount_amount: 0
+    })
+    return true
+  }
+
+  function updateQuantity(lineId: string, quantity: number) {
+    const index = items.value.findIndex(item => item.id === lineId)
+    if (index === -1) return
+    const item = items.value[index]
+    if (quantity <= 0) {
+      removeItem(lineId)
+      return
+    }
+    const max = maxQuantityForLine(item)
+    const rounded = item.allow_fraction ? quantity : Math.trunc(quantity)
+    item.quantity = Math.min(Math.max(0, rounded), Math.max(max, 1))
+    clampItemDiscount(item)
+  }
+
+  function increment(lineId: string) {
+    const item = items.value.find(i => i.id === lineId)
+    if (!item) return
+    const max = maxQuantityForLine(item)
+    if (item.quantity + 1 > max) return
+    item.quantity += 1
+    clampItemDiscount(item)
+  }
+
+  function decrement(lineId: string) {
+    const item = items.value.find(i => i.id === lineId)
+    if (!item) return
+    if (item.quantity > 1) {
+      item.quantity -= 1
+      clampItemDiscount(item)
     } else {
-      items.value.push({
-        id: product.id,
-        product,
-        quantity,
-        unit_price: product.price,
-        discount_amount: 0
-      })
+      removeItem(lineId)
     }
   }
 
-  function updateQuantity(productId: number, quantity: number) {
-    const index = items.value.findIndex(item => item.product.id === productId)
-    if (index > -1) {
-      if (quantity <= 0) {
-        removeItem(productId)
-      } else {
-        items.value[index].quantity = quantity
-        clampItemDiscount(items.value[index])
-      }
-    }
+  function removeItem(lineId: string) {
+    items.value = items.value.filter(item => item.id !== lineId)
   }
 
-  function increment(productId: number) {
-    const item = items.value.find(i => i.product.id === productId)
-    if (item) {
-      item.quantity++
-    }
-  }
-
-  function decrement(productId: number) {
-    const item = items.value.find(i => i.product.id === productId)
-    if (item) {
-      if (item.quantity > 1) {
-        item.quantity--
-        clampItemDiscount(item)
-      } else {
-        removeItem(productId)
-      }
-    }
-  }
-
-  function removeItem(productId: number) {
-    items.value = items.value.filter(item => item.product.id !== productId)
-  }
-
-  function setItemDiscount(productId: number, discountSar: number) {
-    const item = items.value.find(i => i.product.id === productId)
+  function setItemDiscount(lineId: string, discountSar: number) {
+    const item = items.value.find(i => i.id === lineId)
     if (item) {
       item.discount_amount = Number.isFinite(discountSar) ? discountSar : 0
       clampItemDiscount(item)
@@ -113,13 +176,24 @@ export const useCartStore = defineStore('cart', () => {
    * discount, so leaving the order discount at zero keeps every total intact.
    */
   function loadInvoiceForEdit(invoice: ServerInvoice) {
-    items.value = invoice.items.map(line => ({
-      id: line.product.id,
-      product: line.product,
-      quantity: line.quantity,
-      unit_price: line.unit_price,
-      discount_amount: line.discount_amount
-    }))
+    items.value = invoice.items.map(line => {
+      const productUnit = (line.product.units ?? []).find(u => u.unit_id === line.unit_id)
+      const conversionFactor =
+        line.conversion_factor && line.conversion_factor > 0
+          ? line.conversion_factor
+          : (productUnit?.conversion_factor ?? 1)
+      return {
+        id: cartLineKey(line.product.id, line.unit_id ?? null),
+        product: line.product,
+        unit_id: line.unit_id ?? null,
+        unit_code: line.unit_code || productUnit?.unit?.code || line.product.unit,
+        conversion_factor: conversionFactor,
+        allow_fraction: productUnit?.unit?.allow_fraction ?? !Number.isInteger(line.quantity),
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        discount_amount: line.discount_amount
+      }
+    })
     cartDiscount.value = 0
     editingInvoice.value = invoice
   }
@@ -161,6 +235,10 @@ export const useCartStore = defineStore('cart', () => {
     heldCarts,
     summary,
     vatLabel,
+    baseQuantityInCart,
+    availableBaseQuantity,
+    maxQuantityForUnit,
+    maxQuantityForLine,
     addItem,
     updateQuantity,
     increment,

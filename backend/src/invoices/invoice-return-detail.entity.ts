@@ -66,12 +66,22 @@ export class InvoiceReturnDetailEntity {
   @Column({ type: 'int' })
   category_id: number;
 
-  @Column({ type: 'enum', enum: ['piece', 'kg', 'pack', 'box', 'liter'] })
+  @Column({ type: 'int', nullable: true })
+  unit_id: number | null;
+
+  @Column({ type: 'varchar', length: 32, default: 'PCS' })
   unit: ProductUnit;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 1, transformer: toNumber })
+  conversion_factor: number;
 
   /** Supports weighed goods (e.g. 1.250 kg). */
   @Column({ type: 'decimal', precision: 12, scale: 3, transformer: toNumber })
   quantity: number;
+
+  /** Original sold quantity in base units. */
+  @Column({ type: 'decimal', precision: 12, scale: 3, default: 0, transformer: toNumber })
+  base_quantity: number;
 
   /** Unit price at the time of sale, VAT inclusive. */
   @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
@@ -94,7 +104,11 @@ export class InvoiceReturnDetailEntity {
   @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
   tax_amount: number;
 
-  /** Quantity returned for this line. */
+  /** Quantity returned for this line (in `unit`). */
   @Column({ type: 'decimal', precision: 12, scale: 3, transformer: toNumber })
   return_quantity: number;
+
+  /** `return_quantity * conversion_factor` restored to base-unit stock. */
+  @Column({ type: 'decimal', precision: 12, scale: 3, default: 0, transformer: toNumber })
+  base_return_quantity: number;
 }

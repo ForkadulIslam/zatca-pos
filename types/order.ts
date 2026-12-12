@@ -51,6 +51,10 @@ export interface ServerInvoiceLine {
   return_quantity?: number
   product: Product
   quantity: number
+  unit_id?: number | null
+  unit_code?: string
+  conversion_factor?: number
+  base_quantity?: number
   unit_price: number
   discount_amount: number
   net_amount: number

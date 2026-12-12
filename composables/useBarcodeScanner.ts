@@ -1,4 +1,5 @@
 import type { Product } from '~/types/product'
+import { findSaleUnit, formatQuantity } from '~/utils/units'
 
 /**
  * Shared barcode handling for the POS.
@@ -66,9 +67,28 @@ export function useBarcodeScanner() {
     }
 
     const name = isRtl.value ? product.name_ar : product.name_en
-    const inCart = cartStore.items.find((item) => item.product.id === product.id)?.quantity ?? 0
 
-    if (product.stock_quantity <= 0) {
+    // The scanned barcode may be a packaging barcode (e.g. the carton barcode).
+    const matchedRow = (product.units ?? []).find(u => u.barcode && u.barcode === code)
+    if (matchedRow && !matchedRow.can_sell) {
+      const unitCode = matchedRow.unit?.code ?? matchedRow.unit_id
+      showFeedback(
+        'error',
+        isRtl.value
+          ? `المنتج (${name}) غير مخصص للبيع بوحدة ${unitCode}`
+          : `(${name}) cannot be sold in ${unitCode}`,
+      )
+      return false
+    }
+    const unit =
+      matchedRow != null
+        ? findSaleUnit(product, matchedRow.unit_id)
+        : findSaleUnit(product, product.matched_unit_id ?? null)
+
+    const available = cartStore.availableBaseQuantity(product)
+    const maxUnits = cartStore.maxQuantityForUnit(product, unit)
+
+    if (available <= 0) {
       showFeedback(
         'error',
         isRtl.value ? `المنتج (${name}) نفد من المخزون` : `(${name}) is out of stock`,
@@ -76,18 +96,33 @@ export function useBarcodeScanner() {
       return false
     }
 
-    if (inCart >= product.stock_quantity) {
+    if (maxUnits < 1) {
+      const baseCode = product.base_unit?.code ?? product.unit
       showFeedback(
         'error',
         isRtl.value
-          ? `الكمية المتاحة من (${name}) هي ${product.stock_quantity} فقط`
-          : `Only ${product.stock_quantity} of (${name}) available`,
+          ? `لا تكفي الكمية المتبقية من (${name}) لإضافة ${unit.unit_code} (المتوفر ${formatQuantity(available)} ${baseCode})`
+          : `Not enough (${name}) left to add 1 ${unit.unit_code} (${formatQuantity(available)} ${baseCode} available)`,
       )
       return false
     }
 
-    cartStore.addItem(product)
-    showFeedback('success', isRtl.value ? `تمت إضافة: ${name}` : `Added: ${name}`)
+    const added = cartStore.addItem(product, unit)
+    if (!added) {
+      showFeedback(
+        'error',
+        isRtl.value
+          ? `تعذر إضافة (${name}) إلى السلة`
+          : `Could not add (${name}) to the cart`,
+      )
+      return false
+    }
+    showFeedback(
+      'success',
+      isRtl.value
+        ? `تمت إضافة: ${name} (1 ${unit.unit_code})`
+        : `Added: ${name} (1 ${unit.unit_code})`,
+    )
     return true
   }
 

@@ -1,4 +1,27 @@
-export type ProductUnit = 'piece' | 'kg' | 'pack' | 'box' | 'liter';
+export type ProductUnit = string;
+
+export interface Unit {
+  id: number;
+  code: string;
+  name_en: string;
+  name_ar: string;
+  allow_fraction: boolean;
+}
+
+export interface ProductUnitRecord {
+  id: number;
+  product_id: number;
+  unit_id: number;
+  unit?: Unit;
+  conversion_factor: number;
+  barcode?: string | null;
+  sale_price: number;
+  cost_price: number;
+  can_sell: boolean;
+  can_purchase: boolean;
+  is_default_sale: boolean;
+  is_default_purchase: boolean;
+}
 
 export interface Category {
   id: number;
@@ -14,7 +37,9 @@ export interface Product {
   barcode: string;
   sku: string;
   category_id: number;
-  /** Selling price, VAT inclusive (SAR). */
+  base_unit_id?: number | null;
+  base_unit?: Unit | null;
+  /** Selling price, VAT inclusive (SAR) for 1 base unit. */
   price: number;
   cost_price: number;
   vat_rate: number;
@@ -22,4 +47,7 @@ export interface Product {
   stock_quantity: number;
   image?: string | null;
   color?: string | null;
+  units?: ProductUnitRecord[];
+  /** Returned by barcode lookup when a specific packaging barcode matched. */
+  matched_unit_id?: number | null;
 }

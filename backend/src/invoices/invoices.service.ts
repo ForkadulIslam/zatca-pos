@@ -34,7 +34,13 @@ type InvoiceInput = Pick<CreateInvoiceDto, 'items' | 'order_discount_amount' | '
 
 interface PricedLine {
   product: ProductRecord;
+  unitId: number | null;
+  unitCode: string;
+  conversionFactor: number;
+  unitPrice: number;
+  unitCost: number;
   quantity: number;
+  baseQuantity: number;
   itemDiscountCents: number;
   grossCents: number;
   orderShareCents: number;
@@ -192,6 +198,10 @@ export class InvoicesService {
       return {
         original_detail_id: line.id,
         line_number: line.line_number,
+        unit_id: line.unit_id ?? null,
+        unit_code: line.unit,
+        conversion_factor: line.conversion_factor || 1,
+        base_quantity: line.base_quantity > 0 ? line.base_quantity : line.quantity,
         product: {
           id: line.product_id,
           name_en: line.product_name_en,
@@ -258,9 +268,9 @@ export class InvoicesService {
 
     const detailRows = this.buildDetailRows(priced.pricedLines);
 
-    // Cost price of invoice items from the product table.
+    // Cost price of invoice items from the selected unit/product cost.
     const costPriceTotal = priced.pricedLines.reduce(
-      (sum, line) => sum + (line.product.cost_price ?? 0) * line.quantity,
+      (sum, line) => sum + line.unitCost * line.quantity,
       0,
     );
 
@@ -395,9 +405,11 @@ export class InvoicesService {
         discountCents += refundDiscountCents;
 
         const returnQty = fromMilli(returnMilli);
+        const origFactor = orig.conversion_factor > 0 ? orig.conversion_factor : 1;
+        const baseReturnQty = fromMilli(Math.round(returnQty * origFactor * 1000));
         stockToRestore.set(
           orig.product_id,
-          (stockToRestore.get(orig.product_id) ?? 0) + returnQty,
+          (stockToRestore.get(orig.product_id) ?? 0) + baseReturnQty,
         );
 
         preparedRows.push({
@@ -409,8 +421,11 @@ export class InvoicesService {
           barcode: orig.barcode,
           sku: orig.sku,
           category_id: orig.category_id,
+          unit_id: orig.unit_id ?? null,
           unit: orig.unit,
+          conversion_factor: origFactor,
           quantity: orig.quantity,
+          base_quantity: orig.base_quantity > 0 ? orig.base_quantity : orig.quantity,
           unit_price: orig.unit_price,
           vat_rate: orig.vat_rate,
           discount_amount: fromCents(refundDiscountCents),
@@ -418,6 +433,7 @@ export class InvoicesService {
           net_amount: fromCents(netCents),
           tax_amount: fromCents(lineTaxCents),
           return_quantity: returnQty,
+          base_return_quantity: baseReturnQty,
         });
       }
 
@@ -431,10 +447,11 @@ export class InvoicesService {
             : { method: 'cash' as const, cash_tendered: fromCents(grandCents) });
       const payment = this.buildPayment(paymentInput, grandCents, paidStatus);
 
-      // Look up cost prices and restore shelf stock inside the transaction.
+      // Look up cost prices and restore shelf stock (in base units) inside the transaction.
       const productRepo = manager.getRepository(Product);
       const restoredProducts = await productRepo.find({
         where: { id: In([...stockToRestore.keys()]) },
+        relations: { units: true },
       });
       const productById = new Map(restoredProducts.map((p) => [p.id, p]));
 
@@ -442,7 +459,12 @@ export class InvoicesService {
       for (const row of preparedRows) {
         const product = productById.get(row.product_id);
         if (product) {
-          costPriceTotal += (product.cost_price ?? 0) * row.return_quantity;
+          const matchedUnit = row.unit_id
+            ? product.units?.find((u) => u.unit_id === row.unit_id)
+            : undefined;
+          costPriceTotal += matchedUnit
+            ? matchedUnit.cost_price * row.return_quantity
+            : (product.cost_price ?? 0) * row.base_return_quantity;
         }
       }
       for (const [productId, quantity] of stockToRestore) {
@@ -671,9 +693,9 @@ export class InvoicesService {
     const priced = await this.priceInvoice(dto);
     const detailRows = this.buildDetailRows(priced.pricedLines);
     const totals = this.totalsSnapshot(priced);
-    // Cost price of invoice items from the product table.
+    // Cost price of invoice items from the selected unit/product cost.
     const costPriceTotal = priced.pricedLines.reduce(
-      (sum, line) => sum + (line.product.cost_price ?? 0) * line.quantity,
+      (sum, line) => sum + line.unitCost * line.quantity,
       0,
     );
 
@@ -695,7 +717,9 @@ export class InvoicesService {
         .getRepository(InvoiceDetailEntity)
         .find({ where: { invoice_id: id } });
       for (const line of previous) {
-        soldBefore.set(line.product_id, (soldBefore.get(line.product_id) ?? 0) + line.quantity);
+        const prevBaseQty =
+          line.base_quantity > 0 ? line.base_quantity : line.quantity * (line.conversion_factor || 1);
+        soldBefore.set(line.product_id, (soldBefore.get(line.product_id) ?? 0) + prevBaseQty);
       }
 
       const touchedProducts = new Set([...soldBefore.keys(), ...priced.stockNeeded.keys()]);
@@ -794,18 +818,65 @@ export class InvoicesService {
     const lines = await Promise.all(
       dto.items.map(async (item) => {
         const product = await this.catalogService.findByIdOrFail(item.product_id);
+        const productUnits = product.units ?? [];
+        const selectedUnit = item.unit_id
+          ? productUnits.find((u) => u.unit_id === item.unit_id)
+          : (productUnits.find((u) => u.is_default_sale && u.can_sell) ??
+            productUnits.find((u) => u.unit_id === product.base_unit_id) ??
+            productUnits[0]);
+
+        if (item.unit_id && !selectedUnit) {
+          throw new BadRequestException(
+            `Unit ${item.unit_id} is not configured for ${product.name_en}`,
+          );
+        }
+        if (selectedUnit) {
+          if (!selectedUnit.can_sell) {
+            throw new BadRequestException(
+              `Product ${product.name_en} cannot be sold in unit ${selectedUnit.unit?.code ?? selectedUnit.unit_id}`,
+            );
+          }
+          if (
+            selectedUnit.unit &&
+            !selectedUnit.unit.allow_fraction &&
+            Math.abs(item.quantity - Math.round(item.quantity)) > 1e-6
+          ) {
+            throw new BadRequestException(
+              `Unit ${selectedUnit.unit.code} requires a whole-number quantity for ${product.name_en}`,
+            );
+          }
+        }
+
+        const unitId = selectedUnit?.unit_id ?? product.base_unit_id ?? null;
+        const unitCode = selectedUnit?.unit?.code ?? product.unit;
+        const conversionFactor = selectedUnit?.conversion_factor ?? 1;
+        const unitPrice = selectedUnit?.sale_price ?? product.price;
+        const unitCost = selectedUnit?.cost_price ?? product.cost_price ?? 0;
+        const baseQuantity = fromMilli(Math.round(item.quantity * conversionFactor * 1000));
+
         const itemDiscountCents = toCents(item.discount_amount);
         const grossCents = Math.max(
           0,
-          Math.round(product.price * item.quantity * 100) - itemDiscountCents,
+          Math.round(unitPrice * item.quantity * 100) - itemDiscountCents,
         );
-        return { product, quantity: item.quantity, itemDiscountCents, grossCents };
+        return {
+          product,
+          unitId,
+          unitCode,
+          conversionFactor,
+          unitPrice,
+          unitCost,
+          quantity: item.quantity,
+          baseQuantity,
+          itemDiscountCents,
+          grossCents,
+        };
       }),
     );
 
     const stockNeeded = new Map<number, number>();
-    for (const { product, quantity } of lines) {
-      stockNeeded.set(product.id, (stockNeeded.get(product.id) ?? 0) + quantity);
+    for (const { product, baseQuantity } of lines) {
+      stockNeeded.set(product.id, (stockNeeded.get(product.id) ?? 0) + baseQuantity);
     }
 
     const totalGrossCents = lines.reduce((sum, line) => sum + line.grossCents, 0);
@@ -1042,9 +1113,12 @@ export class InvoicesService {
       barcode: line.product.barcode,
       sku: line.product.sku,
       category_id: line.product.category_id,
-      unit: line.product.unit,
+      unit_id: line.unitId,
+      unit: line.unitCode,
+      conversion_factor: line.conversionFactor,
       quantity: line.quantity,
-      unit_price: line.product.price,
+      base_quantity: line.baseQuantity,
+      unit_price: line.unitPrice,
       vat_rate: line.product.vat_rate,
       discount_amount: fromCents(line.itemDiscountCents + line.orderShareCents),
       line_total: fromCents(line.taxableCents),
@@ -1140,6 +1214,14 @@ export class InvoicesService {
         image: null,
         color: null,
       };
+      const conversionFactor = line.conversion_factor > 0 ? line.conversion_factor : 1;
+      const baseQuantity = isReturnLine
+        ? line.base_return_quantity > 0
+          ? line.base_return_quantity
+          : line.return_quantity * conversionFactor
+        : line.base_quantity > 0
+          ? line.base_quantity
+          : line.quantity * conversionFactor;
       return {
         id: line.product_id,
         ...(isReturnLine
@@ -1149,6 +1231,10 @@ export class InvoicesService {
               return_quantity: line.return_quantity,
             }
           : {}),
+        unit_id: line.unit_id ?? null,
+        unit_code: line.unit,
+        conversion_factor: conversionFactor,
+        base_quantity: baseQuantity,
         product,
         quantity: lineQuantity,
         unit_price: line.unit_price,

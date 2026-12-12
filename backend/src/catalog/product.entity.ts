@@ -1,6 +1,16 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import type { Product as ProductRecord, ProductUnit } from './catalog.types.js';
 import { Category } from './category.entity.js';
+import { ProductUnitEntity } from './product-unit.entity.js';
+import { Unit } from './unit.entity.js';
 
 /** MySQL returns DECIMAL columns as strings; the API speaks numbers. */
 const toNumber = {
@@ -8,7 +18,7 @@ const toNumber = {
   from: (value: string | number): number => Number(value),
 };
 
-/** A sellable product. Column names match the API's snake_case payloads. */
+/** A sellable product. Stock is always stored in `base_unit_id`. */
 @Entity('products')
 export class Product implements ProductRecord {
   @PrimaryGeneratedColumn()
@@ -35,7 +45,15 @@ export class Product implements ProductRecord {
   @JoinColumn({ name: 'category_id' })
   category: Category;
 
-  /** Selling price, VAT inclusive (SAR). */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  base_unit_id: number | null;
+
+  @ManyToOne(() => Unit, { onDelete: 'RESTRICT', nullable: true })
+  @JoinColumn({ name: 'base_unit_id' })
+  base_unit?: Unit | null;
+
+  /** Selling price, VAT inclusive (SAR) per 1 base unit. */
   @Column({ type: 'decimal', precision: 10, scale: 2, transformer: toNumber })
   price: number;
 
@@ -45,10 +63,11 @@ export class Product implements ProductRecord {
   @Column({ type: 'decimal', precision: 5, scale: 4, transformer: toNumber })
   vat_rate: number;
 
-  @Column({ type: 'enum', enum: ['piece', 'kg', 'pack', 'box', 'liter'] })
+  @Column({ type: 'varchar', length: 32, default: 'PCS' })
   unit: ProductUnit;
 
-  @Column({ type: 'int' })
+  /** Always stored in the product's base unit (`base_unit_id`). */
+  @Column({ type: 'decimal', precision: 12, scale: 3, default: 0, transformer: toNumber })
   stock_quantity: number;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
@@ -56,4 +75,10 @@ export class Product implements ProductRecord {
 
   @Column({ type: 'varchar', length: 120, nullable: true })
   color: string | null;
+
+  @OneToMany(() => ProductUnitEntity, (productUnit) => productUnit.product)
+  units?: ProductUnitEntity[];
+
+  /** Non-persisted hint populated by `findByBarcodeOrSku` when a unit barcode matches. */
+  matched_unit_id?: number | null;
 }

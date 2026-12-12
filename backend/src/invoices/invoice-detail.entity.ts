@@ -57,12 +57,22 @@ export class InvoiceDetailEntity {
   @Column({ type: 'int' })
   category_id: number;
 
-  @Column({ type: 'enum', enum: ['piece', 'kg', 'pack', 'box', 'liter'] })
+  @Column({ type: 'int', nullable: true })
+  unit_id: number | null;
+
+  @Column({ type: 'varchar', length: 32, default: 'PCS' })
   unit: ProductUnit;
+
+  @Column({ type: 'decimal', precision: 12, scale: 4, default: 1, transformer: toNumber })
+  conversion_factor: number;
 
   /** Supports weighed goods (e.g. 1.250 kg). */
   @Column({ type: 'decimal', precision: 12, scale: 3, transformer: toNumber })
   quantity: number;
+
+  /** `quantity * conversion_factor` in the product's base unit. */
+  @Column({ type: 'decimal', precision: 12, scale: 3, default: 0, transformer: toNumber })
+  base_quantity: number;
 
   /** Unit price at the time of sale, VAT inclusive. */
   @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })

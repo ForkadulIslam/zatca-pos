@@ -3,6 +3,7 @@ import { idSchema } from '../../common/validation.js';
 
 export const invoiceItemSchema = z.object({
   product_id: idSchema,
+  unit_id: idSchema.optional(),
   quantity: z.number().positive().max(10_000),
   discount_amount: z.number().min(0).default(0),
 });

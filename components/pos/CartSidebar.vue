@@ -11,6 +11,7 @@ import {
 } from 'lucide-vue-next'
 import { useCartStore } from '~/stores/cart'
 import { useLanguage } from '~/composables/useLanguage'
+import { formatQuantity } from '~/utils/units'
 import BarcodeScannerInput from './BarcodeScannerInput.vue'
 import CartTotals from './CartTotals.vue'
 
@@ -140,14 +141,25 @@ function handleHoldCart() {
               {{ idx + 1 }}
             </span>
             <div class="min-w-0 flex-1">
-              <h4 class="text-xs sm:text-[13px] font-bold text-slate-800 line-clamp-1">
-                {{ isRtl ? item.product.name_ar : item.product.name_en }}
-              </h4>
-              <div class="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
-                <span>{{ item.unit_price.toFixed(2) }} {{ t('sar') }}</span>
+              <div class="flex items-center gap-1.5 min-w-0">
+                <h4 class="text-xs sm:text-[13px] font-bold text-slate-800 line-clamp-1">
+                  {{ isRtl ? item.product.name_ar : item.product.name_en }}
+                </h4>
+                <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-black font-mono shrink-0">
+                  {{ item.unit_code }}
+                </span>
+              </div>
+              <div class="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums flex-wrap">
+                <span>{{ item.unit_price.toFixed(2) }} {{ t('sar') }} / {{ item.unit_code }}</span>
                 <span v-if="item.discount_amount > 0" class="text-rose-600 font-bold">
                   (-{{ item.discount_amount.toFixed(2) }} {{ t('sar') }})
                 </span>
+              </div>
+              <div
+                v-if="item.conversion_factor !== 1"
+                class="text-[10px] text-slate-400 font-mono mt-0.5 tabular-nums"
+              >
+                = {{ formatQuantity(item.quantity * item.conversion_factor) }} {{ item.product.base_unit?.code ?? item.product.unit }}
               </div>
             </div>
           </div>
@@ -165,7 +177,7 @@ function handleHoldCart() {
         <div class="flex items-center justify-between mt-2.5 ps-7">
           <div class="flex items-center gap-1.5">
             <button
-              @click="cartStore.decrement(item.product.id)"
+              @click="cartStore.decrement(item.id)"
               class="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
               :aria-label="isRtl ? 'تقليل الكمية' : 'Decrease quantity'"
             >
@@ -174,14 +186,15 @@ function handleHoldCart() {
 
             <input
               type="number"
-              min="1"
+              :min="item.allow_fraction ? 0.001 : 1"
+              :step="item.allow_fraction ? 0.001 : 1"
               :value="item.quantity"
-              @change="(e) => cartStore.updateQuantity(item.product.id, parseInt((e.target as HTMLInputElement).value) || 1)"
+              @change="(e) => cartStore.updateQuantity(item.id, parseFloat((e.target as HTMLInputElement).value) || 1)"
               class="w-12 h-8 text-center font-bold text-xs bg-white border border-slate-200 rounded-lg font-mono tabular-nums focus:outline-none focus:border-brand-500"
             />
 
             <button
-              @click="cartStore.increment(item.product.id)"
+              @click="cartStore.increment(item.id)"
               class="w-9 h-9 sm:w-8 sm:h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors active:scale-95"
               :aria-label="isRtl ? 'زيادة الكمية' : 'Increase quantity'"
             >
@@ -190,7 +203,7 @@ function handleHoldCart() {
           </div>
 
           <button
-            @click="cartStore.removeItem(item.product.id)"
+            @click="cartStore.removeItem(item.id)"
             class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
             :title="isRtl ? 'حذف' : 'Remove item'"
             :aria-label="isRtl ? 'حذف الصنف' : 'Remove item'"

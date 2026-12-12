@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
-import type { Product, Category, ProductInput, CategoryInput } from '~/types/product'
+import type {
+  Product,
+  Category,
+  Unit,
+  ProductInput,
+  CategoryInput,
+  UnitInput
+} from '~/types/product'
 
-/** Synthetic "All Items" category id the API prepends to the category list. */
 export const ALL_CATEGORY_ID = 0
 
 export const useProductStore = defineStore('products', () => {
@@ -9,6 +15,7 @@ export const useProductStore = defineStore('products', () => {
   // can never sell a demo row that does not exist in the API.
   const products = ref<Product[]>([])
   const categories = ref<Category[]>([])
+  const units = ref<Unit[]>([])
   const selectedCategory = ref<number>(ALL_CATEGORY_ID)
   const searchQuery = ref<string>('')
   const isLoading = ref(false)
@@ -23,14 +30,15 @@ export const useProductStore = defineStore('products', () => {
       result = result.filter(p => p.category_id === selectedCategory.value)
     }
 
-    // Filter by Search Query (name_en, name_ar, barcode, sku)
+    // Filter by Search Query (name_en, name_ar, barcode, sku, or packaging barcode)
     const q = searchQuery.value.trim().toLowerCase()
     if (q) {
       result = result.filter(p =>
         p.name_en.toLowerCase().includes(q) ||
         p.name_ar.toLowerCase().includes(q) ||
         p.barcode.includes(q) ||
-        p.sku.toLowerCase().includes(q)
+        p.sku.toLowerCase().includes(q) ||
+        (p.units ?? []).some(u => (u.barcode ?? '').includes(q))
       )
     }
 
@@ -38,8 +46,7 @@ export const useProductStore = defineStore('products', () => {
   })
 
   /**
-   * Pulls the catalog from the NestJS API. The store never keeps bundled demo
-   * rows, so a failed request shows an error instead of stale local data.
+   * Pulls the catalog (categories, products, units) from the NestJS API.
    */
   async function fetchCatalog() {
     if (isLoading.value) return
@@ -48,13 +55,15 @@ export const useProductStore = defineStore('products', () => {
     loadError.value = null
 
     try {
-      const [remoteCategories, remoteProducts] = await Promise.all([
+      const [remoteCategories, remoteProducts, remoteUnits] = await Promise.all([
         get<Category[]>('/categories'),
-        get<Product[]>('/products')
+        get<Product[]>('/products'),
+        get<Unit[]>('/units')
       ])
 
       categories.value = remoteCategories
       products.value = remoteProducts
+      units.value = remoteUnits
       isLoaded.value = true
     } catch (error) {
       loadError.value = apiErrorMessage(error)
@@ -71,14 +80,14 @@ export const useProductStore = defineStore('products', () => {
 
   async function createProduct(input: ProductInput) {
     const { post } = useApi()
-    const created = await post<Product>('/products', input)
+    const created = await post<Product>('/products', input as unknown as Record<string, unknown>)
     await refreshCatalog()
     return created
   }
 
   async function updateProduct(id: number, input: Partial<ProductInput>) {
     const { patch } = useApi()
-    const updated = await patch<Product>(`/products/${id}`, input)
+    const updated = await patch<Product>(`/products/${id}`, input as unknown as Record<string, unknown>)
     await refreshCatalog()
     return updated
   }
@@ -87,6 +96,20 @@ export const useProductStore = defineStore('products', () => {
     const { del } = useApi()
     await del(`/products/${id}`)
     await refreshCatalog()
+  }
+
+  /** Receives, writes off or corrects stock, expressed in a product unit. */
+  async function adjustStock(
+    id: number,
+    payload: { unit_id?: number; quantity: number; mode: 'add' | 'remove' | 'set' }
+  ) {
+    const { patch } = useApi()
+    const updated = await patch<Product>(
+      `/products/${id}/stock`,
+      payload as unknown as Record<string, unknown>
+    )
+    await refreshCatalog()
+    return updated
   }
 
   async function createCategory(input: CategoryInput) {
@@ -109,15 +132,38 @@ export const useProductStore = defineStore('products', () => {
     await refreshCatalog()
   }
 
+  async function createUnit(input: UnitInput) {
+    const { post } = useApi()
+    const created = await post<Unit>('/units', input as unknown as Record<string, unknown>)
+    await refreshCatalog()
+    return created
+  }
+
+  async function updateUnit(id: number, input: Partial<UnitInput>) {
+    const { patch } = useApi()
+    const updated = await patch<Unit>(`/units/${id}`, input as unknown as Record<string, unknown>)
+    await refreshCatalog()
+    return updated
+  }
+
+  async function deleteUnit(id: number) {
+    const { del } = useApi()
+    await del(`/units/${id}`)
+    await refreshCatalog()
+  }
+
   function findByBarcode(barcode: string): Product | undefined {
     const cleanBarcode = barcode.trim()
-    return products.value.find(p => p.barcode === cleanBarcode || p.sku.toLowerCase() === cleanBarcode.toLowerCase())
+    return products.value.find(
+      p =>
+        p.barcode === cleanBarcode ||
+        p.sku.toLowerCase() === cleanBarcode.toLowerCase() ||
+        (p.units ?? []).some(u => u.barcode === cleanBarcode)
+    )
   }
 
   /**
-   * Looks a barcode up on the API when it is not in the cached catalog (a scan
-   * should still work after the catalog changed on another terminal). Returns
-   * null for an unknown barcode and rethrows real API failures.
+   * Looks a barcode up on the API when it is not in the cached catalog.
    */
   async function fetchByBarcode(barcode: string): Promise<Product | null> {
     const { get } = useApi()
@@ -153,6 +199,7 @@ export const useProductStore = defineStore('products', () => {
   return {
     products,
     categories,
+    units,
     selectedCategory,
     searchQuery,
     isLoading,
@@ -164,9 +211,13 @@ export const useProductStore = defineStore('products', () => {
     createProduct,
     updateProduct,
     deleteProduct,
+    adjustStock,
     createCategory,
     updateCategory,
     deleteCategory,
+    createUnit,
+    updateUnit,
+    deleteUnit,
     findByBarcode,
     fetchByBarcode,
     setCategory,

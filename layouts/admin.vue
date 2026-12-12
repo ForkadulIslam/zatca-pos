@@ -27,7 +27,10 @@ import {
   BookOpen,
   Link2,
   Receipt,
-  RotateCcw
+  RotateCcw,
+  Scale,
+  Boxes,
+  PackagePlus
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -93,6 +96,15 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/categories')) {
     return route.query.new === '1' ? t('addCategory') : t('categoriesTab')
   }
+  if (route.path.startsWith('/admin/units')) {
+    return route.query.new === '1' ? t('addUnit') : t('unitsTab')
+  }
+  if (route.path.startsWith('/admin/stock')) {
+    return t('stockTab')
+  }
+  if (route.path.startsWith('/admin/purchase')) {
+    return t('newPurchaseMenu')
+  }
   if (route.path.startsWith('/admin/company')) {
     return t('companyTab')
   }
@@ -132,8 +144,12 @@ const pageTitle = computed(() => {
 const catalogItems = computed(() => [
   { to: '/admin/categories?new=1', label: t('addCategoryMenu'), icon: FolderPlus, view: 'new', target: 'categories' },
   { to: '/admin/categories', label: t('categoryListMenu'), icon: LayoutList, view: 'list', target: 'categories' },
+  { to: '/admin/units?new=1', label: t('addUnitMenu'), icon: PlusCircle, view: 'new', target: 'units' },
+  { to: '/admin/units', label: t('unitListMenu'), icon: Scale, view: 'list', target: 'units' },
   { to: '/admin/products', label: t('productListMenu'), icon: ListOrdered, view: 'list', target: 'products' },
-  { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' }
+  { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' },
+  { to: '/admin/stock', label: t('stockMenu'), icon: Boxes, view: 'list', target: 'stock' },
+  { to: '/admin/purchase', label: t('newPurchaseMenu'), icon: PackagePlus, view: 'list', target: 'purchase' }
 ])
 
 const businessItems = computed(() => [
@@ -163,7 +179,11 @@ const invoiceSaleItems = computed(() => [
 ])
 
 const inCatalog = computed(() =>
-  route.path.startsWith('/admin/products') || route.path.startsWith('/admin/categories')
+  route.path.startsWith('/admin/products') ||
+  route.path.startsWith('/admin/categories') ||
+  route.path.startsWith('/admin/units') ||
+  route.path.startsWith('/admin/stock') ||
+  route.path.startsWith('/admin/purchase')
 )
 
 const inBusiness = computed(() =>

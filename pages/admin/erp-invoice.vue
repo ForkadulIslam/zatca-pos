@@ -17,6 +17,7 @@ import { useTenancyStore } from '~/stores/tenancy'
 import { useLanguage } from '~/composables/useLanguage'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
 import { calculateCartTotals, fromCents } from '~/utils/money'
+import { defaultSaleUnit, findSaleUnit, saleUnits, type SaleUnit } from '~/utils/units'
 import type { Customer } from '~/types/customer'
 import type { Product } from '~/types/product'
 import type { PaymentDetails, ServerInvoice } from '~/types/order'
@@ -64,9 +65,9 @@ async function loadEditingInvoice() {
     rowSeq = 0
     const mapped = invoice.items.map(line => {
       const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
-      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, quantity: line.quantity, discount: line.discount_amount || 0 }
+      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, discount: line.discount_amount || 0 }
     })
-    lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }]
+    lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }]
     orderDiscount.value = 0
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -131,15 +132,16 @@ interface InvoiceLineRow {
   product: Product | null
   query: string
   showSuggestions: boolean
+  unit_id: number | null
   quantity: number
   discount: number
 }
 
 let rowSeq = 0
-const lines = ref<InvoiceLineRow[]>([{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }])
+const lines = ref<InvoiceLineRow[]>([{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }])
 
 function addLine() {
-  lines.value.unshift({ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 })
+  lines.value.unshift({ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 })
 }
 
 function removeLine(id: number) {
@@ -165,6 +167,7 @@ function selectProduct(row: InvoiceLineRow, product: Product) {
   row.product = product
   row.query = product.name_en
   row.showSuggestions = false
+  row.unit_id = defaultSaleUnit(product).unit_id
   if (row.quantity <= 0) row.quantity = 1
   const idx = lines.value.findIndex(l => l.id === row.id)
   if (idx > 0) {
@@ -188,9 +191,15 @@ function updateDropdownRect(el: HTMLElement | null) {
   }
 }
 
+function lineUnit(row: InvoiceLineRow): SaleUnit | null {
+  if (!row.product) return null
+  return findSaleUnit(row.product, row.unit_id)
+}
+
 function lineGross(row: InvoiceLineRow): number {
-  if (!row.product) return 0
-  return Math.max(0, row.product.price * row.quantity - (row.discount || 0))
+  const unit = lineUnit(row)
+  if (!row.product || !unit) return 0
+  return Math.max(0, unit.sale_price * row.quantity - (row.discount || 0))
 }
 
 function lineVat(row: InvoiceLineRow): number {
@@ -206,7 +215,7 @@ const cartLines = computed(() =>
   lines.value
     .filter(l => l.product)
     .map(l => ({
-      unit_price: l.product!.price,
+      unit_price: lineUnit(l)?.sale_price ?? l.product!.price,
       quantity: l.quantity,
       discount_amount: l.discount || 0,
       vat_rate: l.product!.vat_rate ?? 0.15
@@ -275,6 +284,7 @@ async function submitInvoice() {
       customer_name: customerName.value || undefined,
       items: validLines.map(l => ({
         product_id: l.product!.id,
+        unit_id: l.unit_id ?? undefined,
         quantity: l.quantity,
         discount_amount: l.discount || 0
       })),
@@ -291,7 +301,7 @@ async function submitInvoice() {
     }
     successMessage.value = `${result.invoice_number} ${t('saved')}`
     // reset
-    lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, quantity: 1, discount: 0 }]
+    lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }]
     orderDiscount.value = 0
     clearCustomer()
     editingInvoiceId.value = null
@@ -438,6 +448,7 @@ async function submitInvoice() {
               <th class="text-start font-bold px-3 py-2.5">ITEM CODE</th>
               <th class="text-start font-bold px-3 py-2.5">ITEM DESCRIPTION</th>
               <th class="text-center font-bold px-3 py-2.5">QTY</th>
+              <th class="text-center font-bold px-3 py-2.5">UNIT</th>
               <th class="text-end font-bold px-3 py-2.5">UNIT PRICE</th>
               <th class="text-end font-bold px-3 py-2.5">GROSS TOTAL</th>
               <th class="text-end font-bold px-3 py-2.5">VAT (15%)</th>
@@ -463,12 +474,25 @@ async function submitInvoice() {
                   v-model.number="row.quantity"
                   type="number"
                   min="0.001"
-                  step="1"
+                  :step="lineUnit(row)?.allow_fraction ? '0.001' : '1'"
                   class="w-20 h-9 px-2 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-blue-500"
                 />
               </td>
+              <td class="px-3 py-2">
+                <select
+                  v-if="row.product"
+                  v-model="row.unit_id"
+                  class="w-24 h-9 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:outline-none focus:border-blue-500"
+                >
+                  <option v-for="unit in saleUnits(row.product)" :key="unit.unit_id ?? 'base'" :value="unit.unit_id">
+                    {{ unit.unit_code }}
+                  </option>
+                </select>
+                <span v-else class="text-slate-300">—</span>
+              </td>
               <td class="px-3 py-2 text-end font-mono text-slate-700">
-                {{ row.product ? row.product.price.toFixed(2) : '0.00' }}
+                {{ lineUnit(row) ? lineUnit(row)!.sale_price.toFixed(2) : '0.00' }}
+                <span class="text-[10px] text-slate-400 font-sans">{{ lineUnit(row)?.unit_code }}</span>
               </td>
               <td class="px-3 py-2 text-end font-mono font-bold text-slate-900">
                 {{ lineGross(row).toFixed(2) }}

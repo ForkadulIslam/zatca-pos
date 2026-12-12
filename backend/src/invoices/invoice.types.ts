@@ -22,6 +22,10 @@ export interface InvoiceLine {
   id: number;
   /** Original `invoice_details.id` when this line belongs to an `INV-RET` document. */
   original_detail_id?: number | null;
+  unit_id?: number | null;
+  unit_code?: string;
+  conversion_factor?: number;
+  base_quantity?: number;
   product: Product;
   quantity: number;
   /** Original sold quantity when returned. */
@@ -72,6 +76,10 @@ export interface Invoice {
 export interface ReturnableInvoiceLine {
   original_detail_id: number;
   line_number: number;
+  unit_id?: number | null;
+  unit_code?: string;
+  conversion_factor?: number;
+  base_quantity?: number;
   product: Product;
   sold_quantity: number;
   already_returned: number;

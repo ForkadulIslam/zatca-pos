@@ -19,13 +19,23 @@ export function toReceiptInvoice(row: ServerInvoice, useArabicName: boolean): In
     vat_number: row.vat_number,
     customer_id: row.customer_id,
     customer_name: row.customer_name,
-    items: row.items.map(line => ({
-      id: line.product.id,
-      product: line.product,
-      quantity: line.quantity,
-      unit_price: line.unit_price,
-      discount_amount: line.discount_amount
-    })),
+    items: row.items.map(line => {
+      const productUnit = (line.product.units ?? []).find(u => u.unit_id === line.unit_id)
+      return {
+        id: `${line.product.id}:${line.unit_id ?? 'base'}`,
+        product: line.product,
+        unit_id: line.unit_id ?? null,
+        unit_code: line.unit_code || productUnit?.unit?.code || line.product.unit,
+        conversion_factor:
+          line.conversion_factor && line.conversion_factor > 0
+            ? line.conversion_factor
+            : (productUnit?.conversion_factor ?? 1),
+        allow_fraction: productUnit?.unit?.allow_fraction ?? !Number.isInteger(line.quantity),
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        discount_amount: line.discount_amount
+      }
+    }),
     subtotal: row.subtotal,
     tax_amount: row.tax_amount,
     discount_amount: row.discount_amount,
@@ -110,6 +120,7 @@ export function useCheckout() {
         salesman_id: salesmanId,
         items: cartStore.items.map(item => ({
           product_id: item.product.id,
+          unit_id: item.unit_id ?? undefined,
           quantity: item.quantity,
           discount_amount: item.discount_amount
         })),
