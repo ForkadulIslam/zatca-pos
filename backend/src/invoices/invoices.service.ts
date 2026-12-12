@@ -23,6 +23,7 @@ import type {
   PaymentDetails,
   ReturnableInvoice,
   ReturnableInvoiceLine,
+  ReturnUnitOption,
 } from './invoice.types.js';
 import { buildZatcaQrPayload } from './zatca-qr.js';
 
@@ -188,11 +189,26 @@ export class InvoicesService {
     });
     const prior = await this.sumPriorReturns(id);
 
+    // Units per product, so the UI can offer pieces, cartons, or both.
+    const productIds = [...new Set(originalLines.map((line) => line.product_id))];
+    const productRows =
+      productIds.length > 0
+        ? await this.dataSource.getRepository(Product).find({
+            where: { id: In(productIds) },
+            relations: { units: { unit: true } },
+          })
+        : [];
+    const productById = new Map(productRows.map((product) => [product.id, product]));
+
     const invoice = this.toRecord(header, originalLines);
     const lines: ReturnableInvoiceLine[] = originalLines.map((line) => {
-      const returnedMilli = prior.qtyMilliByDetail.get(line.id) ?? 0;
+      const soldFactor = line.conversion_factor > 0 ? line.conversion_factor : 1;
       const soldMilli = toMilli(line.quantity);
+      const soldBaseMilli = Math.round(soldMilli * soldFactor);
+      const returnedBaseMilli = this.priorBaseMilli(prior, line.id);
+      const returnedMilli = Math.round(returnedBaseMilli / soldFactor);
       const remainingMilli = Math.max(0, soldMilli - returnedMilli);
+      const remainingBaseMilli = Math.max(0, soldBaseMilli - returnedBaseMilli);
       const refundedGrossCents = prior.grossCentsByDetail.get(line.id) ?? 0;
 
       return {
@@ -200,8 +216,11 @@ export class InvoicesService {
         line_number: line.line_number,
         unit_id: line.unit_id ?? null,
         unit_code: line.unit,
-        conversion_factor: line.conversion_factor || 1,
-        base_quantity: line.base_quantity > 0 ? line.base_quantity : line.quantity,
+        conversion_factor: soldFactor,
+        base_quantity: fromMilli(soldBaseMilli),
+        base_already_returned: fromMilli(returnedBaseMilli),
+        base_remaining_quantity: fromMilli(remainingBaseMilli),
+        return_units: this.buildReturnUnits(productById.get(line.product_id), line.unit_price, soldFactor, line),
         product: {
           id: line.product_id,
           name_en: line.product_name_en,
@@ -321,12 +340,14 @@ export class InvoicesService {
     const branch = await this.branchService.findOneOrFail(salesman.branch_id);
 
     // Merge duplicate detail IDs in case a caller passes the same line twice.
-    const requestedByDetail = new Map<number, number>();
+    // A line keeps one unit per return document, so each line stays one row.
+    const requestedByDetail = new Map<number, Map<number | null, number>>();
     for (const item of dto.items) {
-      requestedByDetail.set(
-        item.original_detail_id,
-        (requestedByDetail.get(item.original_detail_id) ?? 0) + toMilli(item.return_quantity),
-      );
+      const unitKey = item.return_unit_id ?? null;
+      const byUnit =
+        requestedByDetail.get(item.original_detail_id) ?? new Map<number | null, number>();
+      byUnit.set(unitKey, (byUnit.get(unitKey) ?? 0) + toMilli(item.return_quantity));
+      requestedByDetail.set(item.original_detail_id, byUnit);
     }
 
     const createdAt = new Date();
@@ -352,6 +373,17 @@ export class InvoicesService {
       const lineById = new Map(originalLines.map((line) => [line.id, line]));
       const prior = await this.sumPriorReturns(original.id, manager);
 
+      // Units per product, so a line sold in CTN can be returned in PCS.
+      const productIds = [...new Set(originalLines.map((line) => line.product_id))];
+      const productRows =
+        productIds.length > 0
+          ? await manager.getRepository(Product).find({
+              where: { id: In(productIds) },
+              relations: { units: { unit: true } },
+            })
+          : [];
+      const productById = new Map(productRows.map((product) => [product.id, product]));
+
       let subtotalCents = 0;
       let taxCents = 0;
       let discountCents = 0;
@@ -361,23 +393,42 @@ export class InvoicesService {
       const preparedRows: Array<Omit<InvoiceReturnDetailEntity, 'id' | 'invoice_id'>> = [];
       let lineNumber = 0;
 
-      for (const [detailId, returnMilli] of requestedByDetail) {
+      for (const [detailId, requestsByUnit] of requestedByDetail) {
         const orig = lineById.get(detailId);
         if (!orig) {
           throw new BadRequestException(
             `Invoice line ${detailId} does not belong to invoice ${original.invoice_number}`,
           );
         }
-
-        const soldMilli = toMilli(orig.quantity);
-        const alreadyReturnedMilli = prior.qtyMilliByDetail.get(detailId) ?? 0;
-        const remainingMilli = soldMilli - alreadyReturnedMilli;
-
-        if (returnMilli <= 0 || returnMilli > remainingMilli) {
+        if (requestsByUnit.size > 1) {
           throw new BadRequestException(
-            `Return quantity (${fromMilli(returnMilli)}) exceeds remaining returnable quantity (${fromMilli(Math.max(0, remainingMilli))}) for ${orig.product_name_en}`,
+            `Return line ${detailId} was sent in more than one unit; use one unit per line`,
           );
         }
+
+        const [requestedUnitId, requestedMilli] = [...requestsByUnit.entries()][0];
+        const soldFactor = orig.conversion_factor > 0 ? orig.conversion_factor : 1;
+        const returnUnit = this.resolveReturnUnit(
+          productById.get(orig.product_id),
+          requestedUnitId,
+          orig,
+        );
+
+        // Every quantity check runs in base units, so 2 CTN sold and 5 PCS back is valid.
+        const soldMilli = toMilli(orig.quantity);
+        const soldBaseMilli = Math.round(soldMilli * soldFactor);
+        const alreadyReturnedBaseMilli = this.priorBaseMilli(prior, detailId);
+        const remainingBaseMilli = soldBaseMilli - alreadyReturnedBaseMilli;
+        const returnBaseMilli = Math.round(requestedMilli * returnUnit.factor);
+
+        if (returnBaseMilli <= 0 || returnBaseMilli > remainingBaseMilli) {
+          throw new BadRequestException(
+            `Return quantity (${fromMilli(returnBaseMilli)} base units) exceeds remaining returnable quantity (${fromMilli(Math.max(0, remainingBaseMilli))} base units) for ${orig.product_name_en}`,
+          );
+        }
+
+        // Convert back to the sold unit: the refund formula stays exactly the same.
+        const returnMilli = Math.round(returnBaseMilli / soldFactor);
 
         const origGrossCents = toCents(orig.line_total);
         const alreadyRefundedCents = prior.grossCentsByDetail.get(detailId) ?? 0;
@@ -386,11 +437,11 @@ export class InvoicesService {
 
         // Returning the full remaining line settles exact remaining cents to avoid rounding drift.
         const refundGrossCents =
-          returnMilli === remainingMilli
+          returnBaseMilli === remainingBaseMilli
             ? Math.max(0, origGrossCents - alreadyRefundedCents)
             : Math.round((origGrossCents * returnMilli) / soldMilli);
         const refundDiscountCents =
-          returnMilli === remainingMilli
+          returnBaseMilli === remainingBaseMilli
             ? Math.max(0, origDiscountCents - alreadyDiscountCents)
             : Math.round((origDiscountCents * returnMilli) / soldMilli);
 
@@ -404,9 +455,8 @@ export class InvoicesService {
         grandCents += refundGrossCents;
         discountCents += refundDiscountCents;
 
-        const returnQty = fromMilli(returnMilli);
-        const origFactor = orig.conversion_factor > 0 ? orig.conversion_factor : 1;
-        const baseReturnQty = fromMilli(Math.round(returnQty * origFactor * 1000));
+        const returnQty = fromMilli(requestedMilli);
+        const baseReturnQty = fromMilli(returnBaseMilli);
         stockToRestore.set(
           orig.product_id,
           (stockToRestore.get(orig.product_id) ?? 0) + baseReturnQty,
@@ -421,12 +471,12 @@ export class InvoicesService {
           barcode: orig.barcode,
           sku: orig.sku,
           category_id: orig.category_id,
-          unit_id: orig.unit_id ?? null,
-          unit: orig.unit,
-          conversion_factor: origFactor,
+          unit_id: returnUnit.unitId,
+          unit: returnUnit.code,
+          conversion_factor: returnUnit.factor,
           quantity: orig.quantity,
           base_quantity: orig.base_quantity > 0 ? orig.base_quantity : orig.quantity,
-          unit_price: orig.unit_price,
+          unit_price: returnUnit.price,
           vat_rate: orig.vat_rate,
           discount_amount: fromCents(refundDiscountCents),
           line_total: fromCents(refundGrossCents),
@@ -447,14 +497,7 @@ export class InvoicesService {
             : { method: 'cash' as const, cash_tendered: fromCents(grandCents) });
       const payment = this.buildPayment(paymentInput, grandCents, paidStatus);
 
-      // Look up cost prices and restore shelf stock (in base units) inside the transaction.
-      const productRepo = manager.getRepository(Product);
-      const restoredProducts = await productRepo.find({
-        where: { id: In([...stockToRestore.keys()]) },
-        relations: { units: true },
-      });
-      const productById = new Map(restoredProducts.map((p) => [p.id, p]));
-
+      // Restore shelf stock (in base units) inside the transaction.
       let costPriceTotal = 0;
       for (const row of preparedRows) {
         const product = productById.get(row.product_id);
@@ -525,11 +568,96 @@ export class InvoicesService {
     });
   }
 
+  /**
+   * Picks the unit a return is given in. Without `return_unit_id` the sold unit
+   * is used, so older callers keep their exact previous behaviour.
+   */
+  private resolveReturnUnit(
+    product: Product | undefined,
+    requestedUnitId: number | null,
+    orig: InvoiceDetailEntity,
+  ): { unitId: number | null; code: string; factor: number; price: number } {
+    const soldFactor = orig.conversion_factor > 0 ? orig.conversion_factor : 1;
+    const soldUnit = {
+      unitId: orig.unit_id ?? null,
+      code: orig.unit,
+      factor: soldFactor,
+      price: orig.unit_price,
+    };
+    if (requestedUnitId === null || requestedUnitId === orig.unit_id) {
+      return soldUnit;
+    }
+
+    const configured = product?.units?.find((unit) => unit.unit_id === requestedUnitId);
+    if (!configured) {
+      throw new BadRequestException(
+        `Unit ${requestedUnitId} is not configured for ${orig.product_name_en}`,
+      );
+    }
+    const factor = configured.conversion_factor > 0 ? configured.conversion_factor : 1;
+    return {
+      unitId: configured.unit_id,
+      code: configured.unit?.code ?? String(configured.unit_id),
+      factor,
+      price: Math.round(((orig.unit_price * factor) / soldFactor) * 100) / 100,
+    };
+  }
+
+  /** Units a sold line can be returned in, smallest first. */
+  private buildReturnUnits(
+    product: Product | undefined,
+    unitPrice: number,
+    soldFactor: number,
+    line: InvoiceDetailEntity,
+  ): ReturnUnitOption[] {
+    const options: ReturnUnitOption[] = [];
+    const seen = new Set<number>();
+    for (const record of product?.units ?? []) {
+      if (seen.has(record.unit_id)) continue;
+      seen.add(record.unit_id);
+      const factor = record.conversion_factor > 0 ? record.conversion_factor : 1;
+      options.push({
+        unit_id: record.unit_id,
+        code: record.unit?.code ?? String(record.unit_id),
+        name_en: record.unit?.name_en ?? record.unit?.code ?? '',
+        name_ar: record.unit?.name_ar ?? record.unit?.code ?? '',
+        conversion_factor: factor,
+        allow_fraction: record.unit?.allow_fraction ?? false,
+        price:
+          factor === soldFactor
+            ? unitPrice
+            : Math.round(((unitPrice * factor) / soldFactor) * 100) / 100,
+      });
+    }
+    // The sold unit stays returnable even if it was removed from the product.
+    if (line.unit_id !== null && line.unit_id !== undefined && !seen.has(line.unit_id)) {
+      options.push({
+        unit_id: line.unit_id,
+        code: line.unit,
+        name_en: line.unit,
+        name_ar: line.unit,
+        conversion_factor: soldFactor,
+        allow_fraction: false,
+        price: unitPrice,
+      });
+    }
+    return options.sort((a, b) => a.conversion_factor - b.conversion_factor);
+  }
+
+  /** Base-unit quantity already returned for one sale line, in milli-units. */
+  private priorBaseMilli(
+    prior: { baseQtyMilliByDetail: Map<number, number> },
+    detailId: number,
+  ): number {
+    return prior.baseQtyMilliByDetail.get(detailId) ?? 0;
+  }
+
   private async sumPriorReturns(
     originalInvoiceId: number,
     manager = this.dataSource.manager,
   ): Promise<{
     qtyMilliByDetail: Map<number, number>;
+    baseQtyMilliByDetail: Map<number, number>;
     grossCentsByDetail: Map<number, number>;
     discountCentsByDetail: Map<number, number>;
   }> {
@@ -541,13 +669,24 @@ export class InvoicesService {
       .getMany();
 
     const qtyMilliByDetail = new Map<number, number>();
+    const baseQtyMilliByDetail = new Map<number, number>();
     const grossCentsByDetail = new Map<number, number>();
     const discountCentsByDetail = new Map<number, number>();
 
     for (const row of priorRows) {
+      const rowFactor = row.conversion_factor > 0 ? row.conversion_factor : 1;
       qtyMilliByDetail.set(
         row.original_detail_id,
         (qtyMilliByDetail.get(row.original_detail_id) ?? 0) + toMilli(row.return_quantity),
+      );
+      // Rows written before base quantities existed still convert correctly.
+      const baseMilli =
+        row.base_return_quantity > 0
+          ? toMilli(row.base_return_quantity)
+          : Math.round(toMilli(row.return_quantity) * rowFactor);
+      baseQtyMilliByDetail.set(
+        row.original_detail_id,
+        (baseQtyMilliByDetail.get(row.original_detail_id) ?? 0) + baseMilli,
       );
       grossCentsByDetail.set(
         row.original_detail_id,
@@ -559,7 +698,7 @@ export class InvoicesService {
       );
     }
 
-    return { qtyMilliByDetail, grossCentsByDetail, discountCentsByDetail };
+    return { qtyMilliByDetail, baseQtyMilliByDetail, grossCentsByDetail, discountCentsByDetail };
   }
 
   private async postReturnAccounting(

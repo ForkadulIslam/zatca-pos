@@ -72,6 +72,18 @@ export interface Invoice {
   qr_code_data: string;
 }
 
+/** A unit the customer can send goods back in (pieces, cartons, ...). */
+export interface ReturnUnitOption {
+  unit_id: number;
+  code: string;
+  name_en: string;
+  name_ar: string;
+  conversion_factor: number;
+  allow_fraction: boolean;
+  /** Price of one of these units, taken from the sold line price. */
+  price: number;
+}
+
 /** Returnable summary line for an original sale (`GET /api/invoices/:id/returnable`). */
 export interface ReturnableInvoiceLine {
   original_detail_id: number;
@@ -80,6 +92,11 @@ export interface ReturnableInvoiceLine {
   unit_code?: string;
   conversion_factor?: number;
   base_quantity?: number;
+  /** Exact base-unit numbers; use these for piece-level returns. */
+  base_already_returned: number;
+  base_remaining_quantity: number;
+  /** Units the product can be returned in, smallest first. */
+  return_units: ReturnUnitOption[];
   product: Product;
   sold_quantity: number;
   already_returned: number;

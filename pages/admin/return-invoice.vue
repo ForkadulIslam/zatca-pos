@@ -21,6 +21,7 @@ import type {
   PaidStatus,
   ReturnableInvoice,
   ReturnableInvoiceLine,
+  ReturnUnitOption,
   ServerInvoice
 } from '~/types/order'
 
@@ -40,8 +41,13 @@ interface ReturnLineRow {
   line_number: number
   product: ReturnableInvoiceLine['product']
   sold_quantity: number
+  sold_factor: number
   already_returned: number
   remaining_quantity: number
+  /** Stock is always counted in base units; returns are validated on these. */
+  base_remaining_quantity: number
+  return_units: ReturnUnitOption[]
+  return_unit_id: number | null
   return_quantity: number
   unit_price: number
   vat_rate: number
@@ -141,8 +147,46 @@ const hasAnyReturnable = computed(() => lines.value.some(l => l.remaining_quanti
 
 const toMilli = (qty: number): number => Math.round((Number.isFinite(qty) ? qty : 0) * 1000)
 
-function isFractionalUnit(unit: string): boolean {
-  return unit === 'kg' || unit === 'liter'
+function selectedUnit(row: ReturnLineRow): ReturnUnitOption | null {
+  return (
+    row.return_units.find(unit => unit.unit_id === row.return_unit_id) ??
+    row.return_units[0] ??
+    null
+  )
+}
+
+function unitFactor(row: ReturnLineRow): number {
+  return selectedUnit(row)?.conversion_factor ?? row.sold_factor ?? 1
+}
+
+function unitCode(row: ReturnLineRow): string {
+  return selectedUnit(row)?.code ?? row.product.unit
+}
+
+function unitAllowsFraction(row: ReturnLineRow): boolean {
+  return selectedUnit(row)?.allow_fraction ?? false
+}
+
+/** Code of the base unit that stock is counted in. */
+function baseUnitCode(row: ReturnLineRow): string {
+  return row.return_units[0]?.code ?? row.product.unit
+}
+
+/** Price of one selected unit, worked out from the sold price. */
+function unitPriceFor(row: ReturnLineRow): number {
+  return Math.round((row.unit_price * unitFactor(row) / (row.sold_factor || 1)) * 100) / 100
+}
+
+function maxReturnFor(row: ReturnLineRow): number {
+  const base = Math.round(toMilli(row.base_remaining_quantity))
+  const factor = unitFactor(row)
+  if (base <= 0 || factor <= 0) return 0
+  return base / 1000 / factor
+}
+
+function changeReturnUnit(row: ReturnLineRow) {
+  // Keep the typed quantity valid in the newly selected unit.
+  clampReturn(row)
 }
 
 function clampReturn(row: ReturnLineRow) {
@@ -151,15 +195,16 @@ function clampReturn(row: ReturnLineRow) {
     row.return_quantity = 0
     return
   }
-  const normalized = isFractionalUnit(row.product.unit)
+  const normalized = unitAllowsFraction(row)
     ? Math.round(raw * 1000) / 1000
     : Math.floor(raw)
-  row.return_quantity = Math.min(normalized, row.remaining_quantity)
+  row.return_quantity = Math.min(normalized, Math.round(maxReturnFor(row) * 1000) / 1000)
 }
 
 /**
  * Mirrors `InvoicesService.createReturn()` cents calculation from the original
  * snapshotted line_total so UI totals always match the posted credit note.
+ * Quantities are compared in base units, so 5 PCS can come back from 2 CTN.
  */
 function lineRefundCents(row: ReturnLineRow): {
   grossCents: number
@@ -167,19 +212,22 @@ function lineRefundCents(row: ReturnLineRow): {
   taxCents: number
   discountCents: number
 } {
-  const returnMilli = toMilli(row.return_quantity)
   const soldMilli = toMilli(row.sold_quantity)
-  const remainingMilli = toMilli(row.remaining_quantity)
+  const soldBaseMilli = Math.round(soldMilli * (row.sold_factor || 1))
+  const returnBaseMilli = Math.round(toMilli(row.return_quantity) * unitFactor(row))
+  const remainingBaseMilli = Math.round(toMilli(row.base_remaining_quantity))
 
-  if (returnMilli <= 0 || soldMilli <= 0) {
+  if (returnBaseMilli <= 0 || soldBaseMilli <= 0) {
     return { grossCents: 0, netCents: 0, taxCents: 0, discountCents: 0 }
   }
 
   const origGrossCents = toCents(row.line_total)
   const alreadyRefundedCents = toCents(row.already_refunded_gross)
+  // Same sold-unit figure the backend uses, so rounding matches exactly.
+  const returnMilli = Math.round(returnBaseMilli / (row.sold_factor || 1))
 
   const grossCents =
-    returnMilli >= remainingMilli
+    returnBaseMilli >= remainingBaseMilli
       ? Math.max(0, origGrossCents - alreadyRefundedCents)
       : Math.round((origGrossCents * returnMilli) / soldMilli)
 
@@ -243,20 +291,30 @@ async function selectInvoiceById(invoiceId: number) {
     }
     paidStatus.value = data.invoice.paid_status === 'Due' ? 'Due' : 'Paid'
 
-    lines.value = data.lines.map(line => ({
-      original_detail_id: line.original_detail_id,
-      line_number: line.line_number,
-      product: line.product,
-      sold_quantity: line.sold_quantity,
-      already_returned: line.already_returned,
-      remaining_quantity: line.remaining_quantity,
-      return_quantity: line.remaining_quantity,
-      unit_price: line.unit_price,
-      vat_rate: line.vat_rate,
-      discount_amount: line.discount_amount,
-      line_total: line.line_total,
-      already_refunded_gross: line.already_refunded_gross
-    }))
+    lines.value = data.lines.map(line => {
+      const returnUnits = line.return_units ?? []
+      const soldFactor = line.conversion_factor || 1
+      const soldUnit =
+        returnUnits.find(unit => unit.conversion_factor === soldFactor) ?? returnUnits[0] ?? null
+      return {
+        original_detail_id: line.original_detail_id,
+        line_number: line.line_number,
+        product: line.product,
+        sold_quantity: line.sold_quantity,
+        sold_factor: soldFactor,
+        already_returned: line.already_returned,
+        remaining_quantity: line.remaining_quantity,
+        base_remaining_quantity: line.base_remaining_quantity ?? line.remaining_quantity,
+        return_units: returnUnits,
+        return_unit_id: soldUnit?.unit_id ?? line.unit_id ?? null,
+        return_quantity: line.remaining_quantity,
+        unit_price: line.unit_price,
+        vat_rate: line.vat_rate,
+        discount_amount: line.discount_amount,
+        line_total: line.line_total,
+        already_refunded_gross: line.already_refunded_gross
+      }
+    })
   } catch (error) {
     submitError.value = apiErrorMessage(error)
   } finally {
@@ -287,7 +345,10 @@ function setAllReturnZero() {
 
 function setAllReturnMax() {
   for (const row of lines.value) {
-    row.return_quantity = row.remaining_quantity
+    // Pick the smallest unit so the full remaining stock quantity goes back.
+    const smallest = row.return_units[0]
+    row.return_unit_id = smallest?.unit_id ?? row.return_unit_id
+    row.return_quantity = Math.round(maxReturnFor(row) * 1000) / 1000
   }
 }
 
@@ -308,7 +369,9 @@ async function submitReturn() {
   }
 
   for (const l of validLines) {
-    if (l.return_quantity > l.remaining_quantity) {
+    const requestedBase = Math.round(toMilli(l.return_quantity) * unitFactor(l))
+    const remainingBase = Math.round(toMilli(l.base_remaining_quantity))
+    if (requestedBase > remainingBase) {
       submitError.value = `${t('returnExceedsRemaining')} (${isRtl.value ? l.product.name_ar : l.product.name_en})`
       return
     }
@@ -331,7 +394,8 @@ async function submitReturn() {
       return_reason: returnReason.value.trim() || undefined,
       items: validLines.map(l => ({
         original_detail_id: l.original_detail_id,
-        return_quantity: l.return_quantity
+        return_quantity: l.return_quantity,
+        return_unit_id: l.return_unit_id ?? undefined
       }))
     })
 
@@ -551,7 +615,7 @@ onUnmounted(() => {
       </div>
 
       <div v-if="lines.length > 0" class="overflow-x-auto">
-        <table class="w-full min-w-[960px] text-xs">
+        <table class="w-full min-w-[1040px] text-xs">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
             <tr>
               <th class="text-start font-bold px-3 py-2.5">SKU</th>
@@ -559,6 +623,7 @@ onUnmounted(() => {
               <th class="text-center font-bold px-3 py-2.5">{{ t('soldQtyLabel') }}</th>
               <th class="text-center font-bold px-3 py-2.5">{{ t('returnedQtyLabel') }}</th>
               <th class="text-center font-bold px-3 py-2.5">{{ t('remainingQtyLabel') }}</th>
+              <th class="text-center font-bold px-3 py-2.5">{{ t('returnUnitLabel') }}</th>
               <th class="text-center font-bold px-3 py-2.5">{{ t('returnQtyLabel') }}</th>
               <th class="text-end font-bold px-3 py-2.5">{{ t('price') }}</th>
               <th class="text-end font-bold px-3 py-2.5">{{ t('vatRate') }}</th>
@@ -573,20 +638,43 @@ onUnmounted(() => {
               </td>
               <td class="px-3 py-2 text-center font-mono text-slate-600">{{ row.sold_quantity }}</td>
               <td class="px-3 py-2 text-center font-mono text-amber-700">{{ row.already_returned }}</td>
-              <td class="px-3 py-2 text-center font-mono font-bold text-slate-800">{{ row.remaining_quantity }}</td>
+              <td class="px-3 py-2 text-center">
+                <div class="font-mono font-bold text-slate-800">{{ row.remaining_quantity }}</div>
+                <div class="text-[10px] text-slate-400 font-mono">
+                  {{ row.base_remaining_quantity }} {{ baseUnitCode(row) }}
+                </div>
+              </td>
+              <td class="px-3 py-2 text-center">
+                <select
+                  v-model.number="row.return_unit_id"
+                  :disabled="row.base_remaining_quantity <= 0 || isSubmitting"
+                  @change="changeReturnUnit(row)"
+                  class="h-9 px-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-400"
+                >
+                  <option v-for="unit in row.return_units" :key="unit.unit_id" :value="unit.unit_id">
+                    {{ unit.code }}
+                  </option>
+                </select>
+              </td>
               <td class="px-3 py-2 text-center">
                 <input
                   v-model.number="row.return_quantity"
                   type="number"
                   min="0"
-                  :max="row.remaining_quantity"
-                  :step="isFractionalUnit(row.product.unit) ? 'any' : '1'"
-                  :disabled="row.remaining_quantity <= 0 || isSubmitting"
+                  :max="maxReturnFor(row)"
+                  :step="unitAllowsFraction(row) ? 'any' : '1'"
+                  :disabled="row.base_remaining_quantity <= 0 || isSubmitting"
                   @input="clampReturn(row)"
                   class="w-24 h-9 px-2 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-400"
                 />
+                <div class="text-[10px] text-slate-400 mt-0.5">
+                  {{ isRtl ? 'الحد' : 'Max' }} {{ Math.round(maxReturnFor(row) * 1000) / 1000 }} {{ unitCode(row) }}
+                </div>
               </td>
-              <td class="px-3 py-2 text-end font-mono text-slate-700">{{ row.unit_price.toFixed(2) }}</td>
+              <td class="px-3 py-2 text-end font-mono text-slate-700">
+                {{ unitPriceFor(row).toFixed(2) }}
+                <div class="text-[10px] text-slate-400">/ {{ unitCode(row) }}</div>
+              </td>
               <td class="px-3 py-2 text-end font-mono text-rose-600">{{ fromCents(lineRefundCents(row).taxCents).toFixed(2) }}</td>
               <td class="px-3 py-2 text-end font-mono font-bold text-slate-900">{{ fromCents(lineRefundCents(row).grossCents).toFixed(2) }}</td>
             </tr>

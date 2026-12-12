@@ -5,6 +5,11 @@ import { paymentSchema } from './create-invoice.dto.js';
 export const invoiceReturnItemSchema = z.object({
   original_detail_id: idSchema,
   return_quantity: z.number().positive().max(10_000),
+  /**
+   * Unit the `return_quantity` is given in. Omit it to use the unit the line
+   * was sold in, which keeps old clients and old behaviour unchanged.
+   */
+  return_unit_id: idSchema.optional(),
 });
 
 export const createInvoiceReturnSchema = z.object({
