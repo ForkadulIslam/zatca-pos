@@ -13,6 +13,7 @@ import { InvoicesModule } from './invoices/invoices.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
 import { SalesmanModule } from './salesman/salesman.module.js';
 import { SupplierModule } from './supplier/supplier.module.js';
+import { ZatcaModule } from './zatca/zatca.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { SupplierModule } from './supplier/supplier.module.js';
     CustomerModule,
     SalesmanModule,
     SupplierModule,
+    ZatcaModule,
   ],
   controllers: [AppController],
 })
