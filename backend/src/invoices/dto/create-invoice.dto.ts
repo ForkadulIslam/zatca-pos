@@ -29,11 +29,19 @@ export const createInvoiceSchema = z.object({
   items: z.array(invoiceItemSchema).min(1).max(200),
   order_discount_amount: z.number().min(0).default(0),
   payment: paymentSchema,
+  /**
+   * Client request id. When a retry sends the same key, the server returns the
+   * invoice it already saved and does not deduct stock a second time.
+   */
+  idempotency_key: z.string().trim().min(8).max(64).optional(),
 });
 
 export type CreateInvoiceDto = z.infer<typeof createInvoiceSchema>;
 
 /** Editing never changes where the sale happened (`invoice_type`). */
-export const updateInvoiceSchema = createInvoiceSchema.omit({ invoice_type: true });
+export const updateInvoiceSchema = createInvoiceSchema.omit({
+  invoice_type: true,
+  idempotency_key: true,
+});
 
 export type UpdateInvoiceDto = z.infer<typeof updateInvoiceSchema>;

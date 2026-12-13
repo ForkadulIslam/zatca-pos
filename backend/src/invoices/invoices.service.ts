@@ -253,6 +253,15 @@ export class InvoicesService {
   }
 
   async create(dto: CreateInvoiceDto): Promise<Invoice> {
+    const idempotencyKey = dto.idempotency_key?.trim() || null;
+
+    // A retry after a lost response must not create a second sale. The first
+    // invoice that used this key is returned as-is, stock untouched.
+    if (idempotencyKey) {
+      const existing = await this.findByidempotencyKey(idempotencyKey);
+      if (existing) return this.findOne(existing.id);
+    }
+
     const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
     const branch = await this.branchService.findOneOrFail(salesman.branch_id);
     const priced = await this.priceInvoice(dto);
@@ -273,6 +282,7 @@ export class InvoicesService {
     const header: Omit<InvoiceEntity, 'id'> = {
       invoice_number: invoiceNumber,
       invoice_type: dto.invoice_type,
+      idempotency_key: idempotencyKey,
       paid_status: dto.paid_status ?? null,
       original_invoice_id: null,
       invoice_reference: null,
@@ -302,31 +312,48 @@ export class InvoicesService {
     const linkByChild = await this.loadAccountLinks(this.dataSource.manager, transactionType);
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
-    return this.dataSource.transaction(async (manager) => {
-      for (const [productId, quantity] of priced.stockNeeded) {
-        await this.catalogService.decreaseStock(productId, quantity, manager);
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        for (const [productId, quantity] of priced.stockNeeded) {
+          await this.catalogService.decreaseStock(productId, quantity, manager);
+        }
+        const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
+        const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
+        await manager.getRepository(InvoiceDetailEntity).insert(rows);
+
+        // Trigger: write accounting transaction details from account_links. Paid
+        // sales post to cash; due sales post to the customer receivable.
+        const txTotals = {
+          transactionDate: createdAt.toISOString().slice(0, 10),
+          invoiceNumber,
+          subtotal,
+          taxAmount,
+          grandTotal,
+          costPriceTotal,
+        };
+        const txRows = isCreditSale
+          ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
+          : this.buildSalesTransactionRows(linkByChild, txTotals);
+        await manager.getRepository(AccountTransactionDetail).insert(txRows);
+
+        return this.toRecord(savedHeader, rows);
+      });
+    } catch (error) {
+      // Two requests with the same key can pass the check above together. One
+      // commits; the other rolls back (stock too) and returns that invoice.
+      // The lookup runs on any error because a lost race can fail on either
+      // the key or the invoice number.
+      if (idempotencyKey) {
+        const existing = await this.findByidempotencyKey(idempotencyKey);
+        if (existing) return this.findOne(existing.id);
       }
-      const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
-      const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
-      await manager.getRepository(InvoiceDetailEntity).insert(rows);
+      throw error;
+    }
+  }
 
-      // Trigger: write accounting transaction details from account_links. Paid
-      // sales post to cash; due sales post to the customer receivable.
-      const txTotals = {
-        transactionDate: createdAt.toISOString().slice(0, 10),
-        invoiceNumber,
-        subtotal,
-        taxAmount,
-        grandTotal,
-        costPriceTotal,
-      };
-      const txRows = isCreditSale
-        ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
-        : this.buildSalesTransactionRows(linkByChild, txTotals);
-      await manager.getRepository(AccountTransactionDetail).insert(txRows);
-
-      return this.toRecord(savedHeader, rows);
-    });
+  /** Invoice already saved with this client request id, if any. */
+  private findByidempotencyKey(key: string): Promise<InvoiceEntity | null> {
+    return this.invoices.findOne({ where: { idempotency_key: key } });
   }
 
   /**
@@ -523,6 +550,7 @@ export class InvoicesService {
       const header: Omit<InvoiceEntity, 'id'> = {
         invoice_number: invoiceNumber,
         invoice_type: 'INV-RET',
+        idempotency_key: null,
         paid_status: paidStatus,
         original_invoice_id: original.id,
         invoice_reference: original.invoice_number,

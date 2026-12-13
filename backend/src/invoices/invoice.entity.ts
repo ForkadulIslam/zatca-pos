@@ -27,6 +27,15 @@ export class InvoiceEntity {
   @Column({ type: 'varchar', length: 32 })
   invoice_number: string;
 
+  /**
+   * Client request id for a sale. A retry of the same request returns the
+   * invoice that was already saved, so the sale is never created twice.
+   * NULL for invoices written without a key (edits, returns, legacy rows).
+   */
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  idempotency_key: string | null;
+
   @Index()
   @Column({ type: 'enum', enum: ['POS', 'ERP', 'INV-RET'], default: 'POS' })
   invoice_type: InvoiceType;

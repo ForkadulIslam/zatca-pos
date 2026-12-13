@@ -45,6 +45,60 @@ export function toReceiptInvoice(row: ServerInvoice, useArabicName: boolean): In
   }
 }
 
+/** Session storage slot for the request id of the sale being submitted. */
+const PENDING_INVOICE_KEY = 'pos.pendingInvoice'
+
+interface PendingInvoice {
+  key: string
+  fingerprint: string
+}
+
+/** A random request id that is stable enough for one sale. */
+function newRequestId(): string {
+  const cryptoApi = globalThis.crypto
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
+  return `pos-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+/**
+ * Request id for this sale. A retry of the same cart and payment reuses the
+ * saved id, so the server returns the invoice it already saved instead of
+ * making a second sale. It survives a page reload for the same reason.
+ */
+function requestIdFor(fingerprint: string): string {
+  if (import.meta.client) {
+    try {
+      const raw = sessionStorage.getItem(PENDING_INVOICE_KEY)
+      if (raw) {
+        const saved = JSON.parse(raw) as PendingInvoice
+        if (saved.key && saved.fingerprint === fingerprint) return saved.key
+      }
+    } catch {
+      // A broken storage entry only means a new request id is used.
+    }
+  }
+
+  const key = newRequestId()
+  if (import.meta.client) {
+    try {
+      sessionStorage.setItem(PENDING_INVOICE_KEY, JSON.stringify({ key, fingerprint }))
+    } catch {
+      // Without storage the key still guards retries in this tab.
+    }
+  }
+  return key
+}
+
+/** The sale is saved, so the next sale must get a new request id. */
+function clearRequestId(): void {
+  if (!import.meta.client) return
+  try {
+    sessionStorage.removeItem(PENDING_INVOICE_KEY)
+  } catch {
+    // Storage is optional; nothing else changes.
+  }
+}
+
 /**
  * Resolves `salesman_id` for both salesman logins (automatic) and company
  * admin logins (selectable from the company's salesmen) and submits POS invoices.
@@ -131,7 +185,21 @@ export function useCheckout() {
       if (editingId) {
         return await put<ServerInvoice>(`/invoices/${editingId}`, body)
       }
-      return await post<ServerInvoice>('/invoices', { invoice_type: 'POS', ...body })
+
+      const requestBody = { invoice_type: 'POS', ...body }
+      // The card reference changes on every modal open, so it stays out of the
+      // fingerprint; the cart and the amounts identify the sale instead.
+      const created = await post<ServerInvoice>('/invoices', {
+        ...requestBody,
+        idempotency_key: requestIdFor(JSON.stringify({
+          salesman_id: body.salesman_id,
+          items: body.items,
+          order_discount_amount: body.order_discount_amount,
+          payment: { ...body.payment, card_ref: undefined }
+        }))
+      })
+      clearRequestId()
+      return created
     } catch (error) {
       submitError.value = apiErrorMessage(error)
       return null
