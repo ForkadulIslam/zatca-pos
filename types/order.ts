@@ -87,6 +87,12 @@ export interface ServerInvoice {
   grand_total: number
   payment: PaymentDetails
   qr_code_data: string
+  /** NULL until this invoice is sent to the ZATCA engine. */
+  zatca_status?: 'VERIFIED' | 'FAILED' | null
+  zatca_verified_at?: string | null
+  zatca_invoice_hash?: string | null
+  /** Engine message or compliance warning for a failed verification. */
+  zatca_message?: string | null
 }
 
 /** A unit the customer can send goods back in (pieces, cartons, ...). */

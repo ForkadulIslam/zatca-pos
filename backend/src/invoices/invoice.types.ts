@@ -8,6 +8,9 @@ export type InvoiceType = 'POS' | 'ERP' | 'INV-RET';
 /** Payment status of an ERP invoice or return. */
 export type PaidStatus = 'Paid' | 'Due';
 
+/** Result of sending an invoice to the ZATCA engine. */
+export type ZatcaVerificationStatus = 'VERIFIED' | 'FAILED';
+
 export interface PaymentDetails {
   method: PaymentMethod;
   cash_tendered?: number;
@@ -70,6 +73,12 @@ export interface Invoice {
   payment: PaymentDetails;
   /** Base64 ZATCA Phase 1 TLV payload for the receipt QR code. */
   qr_code_data: string;
+  /** NULL until this invoice is sent to the ZATCA engine. */
+  zatca_status?: ZatcaVerificationStatus | null;
+  zatca_verified_at?: string | null;
+  zatca_invoice_hash?: string | null;
+  /** Engine message or compliance warning for a failed verification. */
+  zatca_message?: string | null;
 }
 
 /** A unit the customer can send goods back in (pieces, cartons, ...). */

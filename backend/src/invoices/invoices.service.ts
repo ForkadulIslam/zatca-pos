@@ -293,6 +293,7 @@ export class InvoicesService {
       ...this.salesSnapshot(salesman, branch),
       ...totals,
       qr_code_data: this.buildQrPayload(createdAt, priced),
+      ...this.emptyZatcaState(),
     };
 
     const detailRows = this.buildDetailRows(priced.pricedLines);
@@ -576,6 +577,7 @@ export class InvoicesService {
           total: grandTotal,
           vatTotal: taxAmount,
         }),
+        ...this.emptyZatcaState(),
       };
 
       const savedHeader = await invoiceRepo.save(header);
@@ -1357,6 +1359,18 @@ export class InvoicesService {
     };
   }
 
+  /** A new invoice has not been sent to the ZATCA engine yet. */
+  private emptyZatcaState() {
+    return {
+      zatca_status: null,
+      zatca_unit_id: null,
+      zatca_verified_at: null,
+      zatca_invoice_hash: null,
+      zatca_qr_code: null,
+      zatca_message: null,
+    };
+  }
+
   /** Maps a header plus its stored lines back to the API invoice shape. */
   private toRecord(
     header: InvoiceEntity,
@@ -1444,6 +1458,12 @@ export class InvoicesService {
       grand_total: header.grand_total,
       payment,
       qr_code_data: header.qr_code_data,
+      zatca_status: header.zatca_status,
+      zatca_verified_at: header.zatca_verified_at
+        ? header.zatca_verified_at.toISOString()
+        : null,
+      zatca_invoice_hash: header.zatca_invoice_hash,
+      zatca_message: header.zatca_message,
     };
   }
 }

@@ -15,15 +15,28 @@
           </div>
         </div>
 
-        <button
-          @click="loadInvoices"
-          :disabled="isLoading"
-          class="h-10 px-3 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-60 transition-colors flex items-center gap-1.5"
-          :title="t('refresh')"
-        >
-          <RefreshCw class="w-4 h-4" :class="isLoading ? 'animate-spin' : ''" />
-          <span class="hidden sm:inline">{{ t('refresh') }}</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <button
+            @click="verifyAllInvoices"
+            :disabled="zatcaRunning || !zatcaMatched || displayed.length === 0"
+            class="h-10 px-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100 disabled:opacity-60 transition-colors flex items-center gap-1.5"
+            :title="t('zatcaVerifyAll')"
+          >
+            <ShieldCheck class="w-4 h-4" :class="zatcaRunning ? 'animate-pulse' : ''" />
+            <span class="hidden sm:inline">
+              {{ zatcaRunning ? `${t('zatcaVerifying')} ${zatcaDone}/${zatcaTotal}` : t('zatcaVerifyAll') }}
+            </span>
+          </button>
+          <button
+            @click="loadInvoices"
+            :disabled="isLoading"
+            class="h-10 px-3 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-60 transition-colors flex items-center gap-1.5"
+            :title="t('refresh')"
+          >
+            <RefreshCw class="w-4 h-4" :class="isLoading ? 'animate-spin' : ''" />
+            <span class="hidden sm:inline">{{ t('refresh') }}</span>
+          </button>
+        </div>
       </div>
 
       <div class="flex flex-col sm:flex-row gap-2">
@@ -65,6 +78,34 @@
       </div>
     </div>
 
+    <!-- ZATCA alerts -->
+    <div
+      v-if="!zatcaMatched"
+      class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold"
+    >
+      <ShieldAlert class="w-4 h-4 shrink-0 mt-0.5" />
+      <p>
+        {{ t('zatcaVerifyNeedUnit') }}
+        <NuxtLink to="/admin/zatca" class="underline font-bold">{{ t('zatcaMenu') }}</NuxtLink>
+      </p>
+    </div>
+
+    <div
+      v-if="zatcaError"
+      class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+    >
+      <ShieldAlert class="w-4 h-4 shrink-0 mt-0.5" />
+      <p class="break-words">{{ zatcaError }}</p>
+    </div>
+
+    <div
+      v-if="zatcaSummary"
+      class="flex items-center gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold"
+    >
+      <ShieldCheck class="w-4 h-4 shrink-0" />
+      <p>{{ zatcaSummary }}</p>
+    </div>
+
     <!-- Summary cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
       <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
@@ -95,7 +136,7 @@
     <!-- Table -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div class="hidden md:block overflow-x-auto">
-        <table class="w-full min-w-[880px] text-xs">
+        <table class="w-full min-w-[1060px] text-xs">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
             <tr>
               <th class="text-start font-bold px-4 py-3">{{ t('invoiceNumber') }}</th>
@@ -106,6 +147,7 @@
               <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('netPayable') }}</th>
+              <th class="text-end font-bold px-4 py-3">ZATCA</th>
               <th class="text-end font-bold px-4 py-3">{{ t('editBtn') }}</th>
             </tr>
           </thead>
@@ -127,6 +169,22 @@
               <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ invoice.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ invoice.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ invoice.grand_total.toFixed(2) }}</td>
+              <td class="px-4 py-3 text-end">
+                <div class="inline-flex items-center justify-end gap-1.5">
+                  <PosZatcaBadge :invoice="invoice" />
+                  <button
+                    v-if="invoice.zatca_status !== 'VERIFIED'"
+                    @click="verifyOne(invoice)"
+                    :disabled="zatcaRunning || !zatcaMatched || zatcaBusyId === invoice.id"
+                    class="h-8 px-2.5 rounded-lg border border-blue-200 text-blue-700 text-[11px] font-bold hover:bg-blue-50 disabled:opacity-60 disabled:cursor-wait transition-colors inline-flex items-center gap-1.5"
+                    :title="invoice.zatca_message ?? t('zatcaVerify')"
+                  >
+                    <Loader2 v-if="zatcaBusyId === invoice.id" class="w-3.5 h-3.5 animate-spin" />
+                    <ShieldCheck v-else class="w-3.5 h-3.5" />
+                    <span>{{ zatcaBusyId === invoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+                  </button>
+                </div>
+              </td>
               <td class="px-4 py-3 text-end">
                 <div class="inline-flex items-center justify-end gap-1.5">
                   <button
@@ -173,8 +231,19 @@
               <span class="inline-flex px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70">
                 {{ paymentLabel(invoice) }}
               </span>
+              <PosZatcaBadge :invoice="invoice" />
             </div>
             <div class="flex items-center gap-1.5">
+              <button
+                v-if="invoice.zatca_status !== 'VERIFIED'"
+                @click="verifyOne(invoice)"
+                :disabled="zatcaRunning || !zatcaMatched || zatcaBusyId === invoice.id"
+                class="h-7 px-2 rounded-lg border border-blue-200 text-blue-700 text-[10px] font-bold hover:bg-blue-50 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-1"
+              >
+                <Loader2 v-if="zatcaBusyId === invoice.id" class="w-3 h-3 animate-spin" />
+                <ShieldCheck v-else class="w-3 h-3" />
+                <span>{{ zatcaBusyId === invoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+              </button>
               <button
                 @click="openInvoice(invoice)"
                 class="h-7 px-2 rounded-lg border border-slate-200 text-slate-600 text-[10px] font-bold hover:bg-blue-50 hover:text-blue-700 inline-flex items-center gap-1"
@@ -205,18 +274,30 @@
 </template>
 
 <script setup lang="ts">
-import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw } from 'lucide-vue-next'
+import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
+import type { ZatcaVerifyResult } from '~/composables/useZatcaVerify'
 import type { ServerInvoice } from '~/types/order'
 
 definePageMeta({ layout: 'admin' })
 
 const { t, isRtl } = useLanguage()
 const { get } = useApi()
+const {
+  isMatched: zatcaMatched,
+  isRunning: zatcaRunning,
+  doneCount: zatcaDone,
+  totalCount: zatcaTotal,
+  verifyInvoice,
+  verifyMany
+} = useZatcaVerify()
 
 const invoices = ref<ServerInvoice[]>([])
 const isLoading = ref(false)
 const errorMsg = ref('')
+const zatcaError = ref('')
+const zatcaSummary = ref('')
+const zatcaBusyId = ref<number | null>(null)
 
 function todayIso(): string {
   const now = new Date()
@@ -278,6 +359,62 @@ function openInvoice(invoice: ServerInvoice) {
 
 function returnInvoice(invoice: ServerInvoice) {
   navigateTo({ path: '/admin/return-invoice', query: { invoiceId: String(invoice.id) } })
+}
+
+/** Copies the ZATCA answer onto the row, so the label updates at once. */
+function applyZatca(target: ServerInvoice, result: ZatcaVerifyResult) {
+  target.zatca_status = result.status
+  target.zatca_verified_at = result.verified_at
+  target.zatca_invoice_hash = result.invoice_hash
+  target.zatca_message = result.message
+}
+
+/** Sends one invoice to ZATCA. The row button shows a spinner meanwhile. */
+async function verifyOne(invoice: ServerInvoice) {
+  zatcaError.value = ''
+  zatcaSummary.value = ''
+  if (!zatcaMatched.value) {
+    zatcaError.value = t('zatcaVerifyNeedUnit')
+    return
+  }
+  if (zatcaBusyId.value !== null) return
+  zatcaBusyId.value = invoice.id
+  try {
+    const result = await verifyInvoice(invoice.id)
+    applyZatca(invoice, result)
+  } catch (error) {
+    zatcaError.value = apiErrorMessage(error)
+  } finally {
+    zatcaBusyId.value = null
+  }
+}
+
+/** Sends every listed invoice that ZATCA did not verify yet, one by one. */
+async function verifyAllInvoices() {
+  zatcaError.value = ''
+  zatcaSummary.value = ''
+  if (!zatcaMatched.value) {
+    zatcaError.value = t('zatcaVerifyNeedUnit')
+    return
+  }
+  const pending = displayed.value.filter((invoice) => invoice.zatca_status !== 'VERIFIED')
+  if (pending.length === 0) {
+    zatcaSummary.value = t('zatcaNothingToSend')
+    return
+  }
+
+  const outcome = await verifyMany(
+    pending.map((invoice) => invoice.id),
+    (result) => {
+      const row = invoices.value.find((item) => item.id === result.invoice_id)
+      if (row) applyZatca(row, result)
+    },
+    (_id, message) => {
+      zatcaError.value = message
+    }
+  )
+
+  zatcaSummary.value = `${t('zatcaVerifySummary')}: ${t('zatcaVerified')}: ${outcome.verified} - ${t('zatcaVerifyFailed')}: ${outcome.failed}`
 }
 
 function formatDate(value: string): string {

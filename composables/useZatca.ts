@@ -61,6 +61,13 @@ export function useZatca() {
     () => readZatcaSession()
   )
 
+  // On a full page load Nuxt restores the shared state as `null`, even when the
+  // browser session still holds a unit id. Read it back after the page is ready,
+  // so the verify buttons work and do not look disabled.
+  onMounted(() => {
+    if (!session.value) session.value = readZatcaSession()
+  })
+
   const unitId = computed<number | null>(() => session.value?.unit_id ?? null)
   const isMatched = computed(() => unitId.value !== null)
 

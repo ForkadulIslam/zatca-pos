@@ -135,6 +135,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/erp-invoices')) {
     return t('erpInvoiceListTitle') || 'ERP Invoices'
   }
+  if (route.path.startsWith('/admin/return-invoices')) {
+    return t('returnInvoiceListTitle')
+  }
   if (route.path.startsWith('/admin/return-invoice')) {
     return t('returnInvoiceTab')
   }
@@ -179,7 +182,8 @@ const posItems = computed(() => [
 const invoiceSaleItems = computed(() => [
   { to: '/admin/erp-invoice', label: t('erpInvoiceMenu'), icon: Receipt, path: '/admin/erp-invoice' },
   { to: '/admin/erp-invoices', label: t('erpInvoiceListMenu') || 'ERP Invoices', icon: FileBarChart, path: '/admin/erp-invoices' },
-  { to: '/admin/return-invoice', label: t('returnInvoiceMenu'), icon: RotateCcw, path: '/admin/return-invoice' }
+  { to: '/admin/return-invoice', label: t('returnInvoiceMenu'), icon: RotateCcw, path: '/admin/return-invoice' },
+  { to: '/admin/return-invoices', label: t('returnInvoiceListMenu'), icon: FileBarChart, path: '/admin/return-invoices' }
 ])
 
 const inCatalog = computed(() =>

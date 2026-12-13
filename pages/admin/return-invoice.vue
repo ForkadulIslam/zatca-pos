@@ -3,9 +3,8 @@ import {
   Search,
   X,
   Save,
-  Receipt,
+  ListOrdered,
   RotateCcw,
-  RefreshCw,
   AlertCircle,
   CheckCircle2
 } from 'lucide-vue-next'
@@ -57,7 +56,6 @@ interface ReturnLineRow {
 }
 
 const candidateInvoices = ref<ServerInvoice[]>([])
-const returnHistory = ref<ServerInvoice[]>([])
 const isLoadingList = ref(false)
 const isLoadingInvoice = ref(false)
 
@@ -261,15 +259,13 @@ const refundTotals = computed(() => {
 async function loadInvoicesData() {
   isLoadingList.value = true
   try {
-    const [erpInvoices, posInvoices, returns] = await Promise.all([
+    const [erpInvoices, posInvoices] = await Promise.all([
       get<ServerInvoice[]>('/invoices/erp'),
-      get<ServerInvoice[]>('/invoices/pos'),
-      get<ServerInvoice[]>('/invoices/returns')
+      get<ServerInvoice[]>('/invoices/pos')
     ])
     candidateInvoices.value = [...erpInvoices, ...posInvoices].sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     )
-    returnHistory.value = returns
   } catch (error) {
     submitError.value = apiErrorMessage(error)
   } finally {
@@ -478,6 +474,15 @@ onUnmounted(() => {
           <option value="Paid">{{ t('paid') }}</option>
           <option value="Due">{{ t('due') }}</option>
         </select>
+
+        <NuxtLink
+          to="/admin/return-invoices"
+          class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5"
+          :title="t('returnInvoiceListTitle')"
+        >
+          <ListOrdered class="w-4 h-4" />
+          <span class="hidden sm:inline">{{ t('returnInvoiceListMenu') }}</span>
+        </NuxtLink>
 
         <button
           @click="submitReturn"
@@ -707,56 +712,6 @@ onUnmounted(() => {
             <span class="font-mono text-rose-700">{{ refundTotals.grandTotal.toFixed(2) }}</span>
           </div>
         </div>
-      </div>
-    </div>
-
-    <!-- Return Invoices History -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
-        <div class="flex items-center gap-2">
-          <Receipt class="w-4 h-4 text-rose-600" />
-          <h3 class="text-xs font-bold text-slate-700 uppercase tracking-wider">{{ t('returnHistoryTitle') }}</h3>
-        </div>
-        <button
-          type="button"
-          @click="loadInvoicesData"
-          :disabled="isLoadingList"
-          class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-[11px] font-bold hover:bg-slate-100 inline-flex items-center gap-1.5 disabled:opacity-50"
-        >
-          <RefreshCw class="w-3.5 h-3.5" :class="isLoadingList ? 'animate-spin' : ''" />
-          <span>{{ t('refresh') }}</span>
-        </button>
-      </div>
-
-      <div v-if="returnHistory.length > 0" class="overflow-x-auto">
-        <table class="w-full min-w-[780px] text-xs">
-          <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
-            <tr>
-              <th class="text-start font-bold px-4 py-2.5">{{ t('invoiceNumber') }}</th>
-              <th class="text-start font-bold px-4 py-2.5">{{ t('originalInvoiceLabel') }}</th>
-              <th class="text-start font-bold px-4 py-2.5">{{ t('invoiceDate') }}</th>
-              <th class="text-start font-bold px-4 py-2.5">{{ t('customerNameLabel') }}</th>
-              <th class="text-start font-bold px-4 py-2.5">{{ t('cashier') }}</th>
-              <th class="text-end font-bold px-4 py-2.5">{{ t('vatRate') }}</th>
-              <th class="text-end font-bold px-4 py-2.5">{{ t('netPayable') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr v-for="ret in returnHistory" :key="ret.id" class="hover:bg-rose-50/30">
-              <td class="px-4 py-2.5 font-mono font-bold text-rose-700" dir="ltr">{{ ret.invoice_number }}</td>
-              <td class="px-4 py-2.5 font-mono text-slate-700" dir="ltr">{{ ret.invoice_reference || '—' }}</td>
-              <td class="px-4 py-2.5 font-mono text-slate-500">{{ new Date(ret.created_at).toLocaleString() }}</td>
-              <td class="px-4 py-2.5 font-semibold text-slate-700">{{ ret.customer_name }}</td>
-              <td class="px-4 py-2.5 font-semibold text-slate-700">{{ isRtl ? ret.cashier_name_ar : ret.cashier_name_en }}</td>
-              <td class="px-4 py-2.5 text-end font-mono text-slate-600">{{ ret.tax_amount.toFixed(2) }}</td>
-              <td class="px-4 py-2.5 text-end font-mono font-black text-rose-700">{{ ret.grand_total.toFixed(2) }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div v-else class="py-10 text-center text-xs text-slate-400">
-        {{ t('noReturnInvoices') }}
       </div>
     </div>
   </div>
