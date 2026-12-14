@@ -39,29 +39,104 @@
         </div>
       </div>
 
-      <div class="flex flex-col sm:flex-row gap-2">
-        <input
-          v-model="filterDate"
-          type="date"
-          class="h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500 sm:w-56"
-        />
+      <!-- Filters -->
+      <div class="grid grid-cols-2 md:grid-cols-12 gap-2">
+        <div class="col-span-2 md:col-span-4 relative">
+          <Search class="absolute start-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+          <input
+            v-model="filterText"
+            type="text"
+            :placeholder="t('filterSearchPlaceholder')"
+            class="w-full h-10 ps-8 pe-8 bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-500 rounded-xl text-xs font-medium focus:outline-none"
+          />
+          <button
+            v-if="filterText"
+            type="button"
+            @click="filterText = ''"
+            class="absolute end-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div class="md:col-span-2">
+          <input
+            v-model="filterFrom"
+            type="date"
+            :title="t('filterFromDate')"
+            class="w-full h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+        <div class="md:col-span-2">
+          <input
+            v-model="filterTo"
+            type="date"
+            :title="t('filterToDate')"
+            class="w-full h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <select
+          v-model="filterCashier"
+          class="md:col-span-2 h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="">{{ t('cashier') }} — {{ t('all') }}</option>
+          <option v-for="s in cashierOptions" :key="s.id" :value="String(s.id)">{{ s.name }}</option>
+        </select>
+
+        <select
+          v-model="filterPayment"
+          :title="t('paymentMethod')"
+          class="md:col-span-1 h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="">{{ t('all') }}</option>
+          <option value="cash">{{ t('cash') }}</option>
+          <option value="card">{{ t('card') }}</option>
+          <option value="split">{{ t('split') }}</option>
+        </select>
+
+        <select
+          v-model="filterPaid"
+          :title="t('paid')"
+          class="md:col-span-1 h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="">{{ t('all') }}</option>
+          <option value="Paid">{{ t('paid') }}</option>
+          <option value="Due">{{ t('due') }}</option>
+        </select>
+
+        <select
+          v-model="filterZatca"
+          :title="t('zatcaStatusTitle')"
+          class="md:col-span-1 h-10 px-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500"
+        >
+          <option value="">{{ t('allStatuses') }}</option>
+          <option value="VERIFIED">{{ t('zatcaVerified') }}</option>
+          <option value="FAILED">{{ t('zatcaVerifyFailed') }}</option>
+          <option value="NONE">{{ t('zatcaNotSent') }}</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
         <button
-          @click="filterDate = todayIso()"
-          class="h-10 px-3 rounded-xl border text-xs font-bold transition-colors"
-          :class="filterDate === todayIso()
-            ? 'bg-blue-50 border-blue-200 text-blue-700'
-            : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+          @click="setToday"
+          class="h-8 px-2.5 rounded-lg border text-[11px] font-bold transition-colors"
+          :class="isToday ? 'bg-blue-50 border-blue-200 text-blue-700' : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
         >
           {{ t('today') }}
         </button>
         <button
-          @click="filterDate = ''"
-          class="h-10 px-3 rounded-xl border text-xs font-bold transition-colors"
-          :class="filterDate === ''
-            ? 'bg-blue-50 border-blue-200 text-blue-700'
-            : 'border-slate-200 text-slate-600 hover:bg-slate-50'"
+          @click="filterFrom = ''; filterTo = ''"
+          class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50"
         >
           {{ t('allDates') }}
+        </button>
+        <button
+          @click="clearFilters"
+          class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 inline-flex items-center gap-1"
+        >
+          <FilterX class="w-3 h-3" />
+          <span>{{ t('clearFilters') }}</span>
         </button>
       </div>
     </div>
@@ -188,6 +263,7 @@
               <td class="px-4 py-3 text-end">
                 <div class="inline-flex items-center justify-end gap-1.5">
                   <button
+                    v-if="invoice.zatca_status !== 'VERIFIED'"
                     @click="openInvoice(invoice)"
                     class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors inline-flex items-center gap-1.5"
                     :title="t('editInvoice')"
@@ -196,6 +272,7 @@
                     <span>{{ t('editBtn') }}</span>
                   </button>
                   <button
+                    v-if="invoice.zatca_status !== 'VERIFIED'"
                     @click="returnInvoice(invoice)"
                     class="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700 transition-colors inline-flex items-center gap-1.5"
                     :title="t('returnInvoiceTab')"
@@ -245,6 +322,7 @@
                 <span>{{ zatcaBusyId === invoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
               </button>
               <button
+                v-if="invoice.zatca_status !== 'VERIFIED'"
                 @click="openInvoice(invoice)"
                 class="h-7 px-2 rounded-lg border border-slate-200 text-slate-600 text-[10px] font-bold hover:bg-blue-50 hover:text-blue-700 inline-flex items-center gap-1"
               >
@@ -252,6 +330,7 @@
                 <span>{{ t('editBtn') }}</span>
               </button>
               <button
+                v-if="invoice.zatca_status !== 'VERIFIED'"
                 @click="returnInvoice(invoice)"
                 class="h-7 px-2 rounded-lg border border-rose-200 text-rose-600 text-[10px] font-bold hover:bg-rose-50 hover:text-rose-700 inline-flex items-center gap-1"
               >
@@ -274,7 +353,7 @@
 </template>
 
 <script setup lang="ts">
-import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-vue-next'
+import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw, ShieldCheck, ShieldAlert, Loader2, Search, X, FilterX } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ZatcaVerifyResult } from '~/composables/useZatcaVerify'
 import type { ServerInvoice } from '~/types/order'
@@ -308,7 +387,13 @@ function todayIso(): string {
   ].join('-')
 }
 
-const filterDate = ref(todayIso())
+const filterText = ref('')
+const filterFrom = ref(todayIso())
+const filterTo = ref(todayIso())
+const filterCashier = ref('')
+const filterPayment = ref('')
+const filterPaid = ref('')
+const filterZatca = ref('')
 
 async function loadInvoices() {
   isLoading.value = true
@@ -335,11 +420,66 @@ function localDay(iso: string): string {
   ].join('-')
 }
 
-const displayed = computed(() =>
-  filterDate.value
-    ? invoices.value.filter(invoice => localDay(invoice.created_at) === filterDate.value)
-    : invoices.value
+const isToday = computed(
+  () => filterFrom.value === todayIso() && filterTo.value === todayIso()
 )
+
+function setToday() {
+  filterFrom.value = todayIso()
+  filterTo.value = todayIso()
+}
+
+function clearFilters() {
+  filterText.value = ''
+  filterFrom.value = ''
+  filterTo.value = ''
+  filterCashier.value = ''
+  filterPayment.value = ''
+  filterPaid.value = ''
+  filterZatca.value = ''
+}
+
+const cashierOptions = computed(() => {
+  const seen = new Map<number, { id: number; name: string }>()
+  for (const invoice of invoices.value) {
+    if (!seen.has(invoice.cashier_id)) {
+      seen.set(invoice.cashier_id, {
+        id: invoice.cashier_id,
+        name: invoice.cashier_name_en || invoice.cashier_name_ar
+      })
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+})
+
+const displayed = computed(() => {
+  const q = filterText.value.trim().toLowerCase()
+  return invoices.value.filter((invoice) => {
+    if (q) {
+      const haystack = [
+        invoice.invoice_number,
+        invoice.cashier_name_en || '',
+        invoice.cashier_name_ar || ''
+      ].join(' ').toLowerCase()
+      if (!haystack.includes(q)) return false
+    }
+
+    const day = localDay(invoice.created_at)
+    if (filterFrom.value && day < filterFrom.value) return false
+    if (filterTo.value && day > filterTo.value) return false
+
+    if (filterCashier.value && String(invoice.cashier_id) !== filterCashier.value) return false
+    if (filterPayment.value && invoice.payment.method !== filterPayment.value) return false
+    if (filterPaid.value && (invoice.paid_status ?? 'Paid') !== filterPaid.value) return false
+
+    if (filterZatca.value) {
+      const status = invoice.zatca_status ?? 'NONE'
+      if (status !== filterZatca.value) return false
+    }
+
+    return true
+  })
+})
 
 const totals = computed(() => ({
   count: displayed.value.length,

@@ -271,7 +271,7 @@ export class InvoicesService {
     }
 
     const createdAt = new Date();
-    const invoiceNumber = await this.nextInvoiceNumber(createdAt);
+    const invoiceNumber = await this.nextInvoiceNumber(createdAt, branch.id);
 
     // Compute totals once and reuse for both the header and the transaction rows.
     const totals = this.totalsSnapshot(priced);
@@ -379,7 +379,7 @@ export class InvoicesService {
     }
 
     const createdAt = new Date();
-    const invoiceNumber = await this.nextInvoiceNumber(createdAt, 'RET');
+    const invoiceNumber = await this.nextInvoiceNumber(createdAt, branch.id, 'RET');
 
     return this.dataSource.transaction(async (manager) => {
       const invoiceRepo = manager.getRepository(InvoiceEntity);
@@ -1296,13 +1296,18 @@ export class InvoicesService {
     }));
   }
 
-  private async nextInvoiceNumber(date: Date, code: 'INV' | 'RET' = 'INV'): Promise<string> {
+  private async nextInvoiceNumber(
+    date: Date,
+    branchId: number,
+    code: 'INV' | 'RET' = 'INV',
+  ): Promise<string> {
     const day = [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
       String(date.getDate()).padStart(2, '0'),
     ].join('');
-    const prefix = `${code}-${day}-`;
+    // The sequence restarts for each branch on each day.
+    const prefix = `${code}-${day}-B${branchId}-`;
 
     const last = await this.invoices
       .createQueryBuilder('invoice')
