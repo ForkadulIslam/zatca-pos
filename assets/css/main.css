@@ -3,13 +3,27 @@
 @tailwind utilities;
 
 @layer base {
+  /* --app-h is the real screen height, set by plugins/app-height.client.ts.
+     The fallback keeps the layout correct before the script runs. */
+  :root {
+    --app-h: 100dvh;
+  }
+
+  html,
+  body,
+  #__nuxt {
+    height: var(--app-h);
+    max-height: var(--app-h);
+    overflow: hidden;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
   
   body {
-    @apply bg-slate-100 text-slate-800 antialiased font-sans overflow-hidden h-screen h-dvh;
+    @apply bg-slate-100 text-slate-800 antialiased font-sans;
   }
 
   /* When RTL, prioritize Cairo font */

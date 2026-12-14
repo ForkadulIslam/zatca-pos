@@ -71,6 +71,20 @@ Start the development server on `http://localhost:3001` (the NestJS API uses 300
 npm run dev
 ```
 
+### Test on a real phone (same Wi-Fi)
+
+1. Keep the PC and the phone on the same Wi-Fi.
+2. Start the API in `backend/`: `npm run start:dev`. It listens on all interfaces (port 3000).
+3. Start the frontend with `npm run dev:lan`. It listens on all interfaces (port 3001).
+4. Open the address that Nuxt prints for the network, for example `http://192.168.1.10:3001`.
+
+The frontend calls the API on the same host with port 3000, so no `.env` is needed for LAN use.
+Set `NUXT_PUBLIC_API_BASE` only when the API is on another machine.
+The API allows requests from localhost and private Wi-Fi addresses. Add more origins with
+`CORS_ORIGIN` in `backend/.env` (comma-separated).
+
+If the phone cannot connect, allow Node.js through the Windows firewall for private networks.
+
 ### Backend API (NestJS)
 
 The API lives in [`backend/`](backend) and follows Nest's module/controller/service layout.

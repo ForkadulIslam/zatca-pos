@@ -443,7 +443,7 @@ onUnmounted(() => {
 <template>
   <div class="max-w-7xl mx-auto space-y-4">
     <!-- Header -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 flex items-center justify-between gap-3 flex-wrap">
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3 sm:p-4 flex items-center justify-between gap-3 flex-wrap sticky top-0 z-20 -mt-3 sm:-mt-4 lg:-mt-5">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center">
           <RotateCcw class="w-5 h-5" />
@@ -456,7 +456,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
         <select
           v-model.number="selectedSalesmanId"
           :disabled="authStore.isSalesman || isSubmitting"
@@ -487,7 +487,7 @@ onUnmounted(() => {
         <button
           @click="submitReturn"
           :disabled="isSubmitting || isLoadingInvoice || !selectedInvoice || !hasAnyReturnable || refundTotals.grandTotal <= 0"
-          class="h-10 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 text-white text-xs font-bold shadow-md flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="h-10 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-pink-600 text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none"
         >
           <Save class="w-4 h-4" />
           <span>{{ isSubmitting ? t('saving') : t('save') }}</span>
@@ -620,7 +620,80 @@ onUnmounted(() => {
         {{ t('noReturnableItems') }}
       </div>
 
-      <div v-if="lines.length > 0" class="overflow-x-auto">
+      <!-- Mobile: one card per line -->
+      <div v-if="lines.length > 0" class="md:hidden divide-y divide-slate-100">
+        <div v-for="row in lines" :key="`m-${row.original_detail_id}`" class="p-3 space-y-2">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-slate-800">{{ isRtl ? row.product.name_ar : row.product.name_en }}</p>
+            <p class="text-[10px] font-mono text-slate-400">{{ row.product.sku || row.product.barcode || '—' }}</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <p class="text-slate-500">{{ t('soldQtyLabel') }}</p>
+              <p class="font-mono font-bold text-slate-700">{{ row.sold_quantity }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">{{ t('returnedQtyLabel') }}</p>
+              <p class="font-mono font-bold text-amber-700">{{ row.already_returned }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">{{ t('remainingQtyLabel') }}</p>
+              <p class="font-mono font-bold text-slate-800">{{ row.remaining_quantity }}</p>
+              <p class="text-[10px] text-slate-400 font-mono">{{ row.base_remaining_quantity }} {{ baseUnitCode(row) }}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('returnUnitLabel') }}</label>
+              <select
+                v-model.number="row.return_unit_id"
+                :disabled="row.base_remaining_quantity <= 0 || isSubmitting"
+                @change="changeReturnUnit(row)"
+                class="w-full h-10 px-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-400"
+              >
+                <option v-for="unit in row.return_units" :key="unit.unit_id" :value="unit.unit_id">
+                  {{ unit.code }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('returnQtyLabel') }}</label>
+              <input
+                v-model.number="row.return_quantity"
+                type="number"
+                min="0"
+                :max="maxReturnFor(row)"
+                :step="unitAllowsFraction(row) ? 'any' : '1'"
+                :disabled="row.base_remaining_quantity <= 0 || isSubmitting"
+                @input="clampReturn(row)"
+                class="w-full h-10 px-2 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-rose-500 disabled:bg-slate-100 disabled:text-slate-400"
+              />
+              <p class="text-[10px] text-slate-400 mt-0.5">
+                {{ isRtl ? 'الحد' : 'Max' }} {{ Math.round(maxReturnFor(row) * 1000) / 1000 }} {{ unitCode(row) }}
+              </p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <p class="text-slate-500">{{ t('price') }}</p>
+              <p class="font-mono font-bold text-slate-700">{{ unitPriceFor(row).toFixed(2) }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">{{ t('vatRate') }}</p>
+              <p class="font-mono text-rose-600">{{ fromCents(lineRefundCents(row).taxCents).toFixed(2) }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">{{ t('total') }}</p>
+              <p class="font-mono font-bold text-slate-900">{{ fromCents(lineRefundCents(row).grossCents).toFixed(2) }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="lines.length > 0" class="hidden md:block overflow-x-auto">
         <table class="w-full min-w-[1040px] text-xs">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
             <tr>

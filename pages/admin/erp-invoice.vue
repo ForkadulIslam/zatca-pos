@@ -319,7 +319,7 @@ async function submitInvoice() {
 <template>
   <div class="max-w-7xl mx-auto space-y-4">
     <!-- Header -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 flex items-center justify-between gap-3 flex-wrap">
+    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3 sm:p-4 flex items-center justify-between gap-3 flex-wrap sticky top-0 z-20 -mt-3 sm:-mt-4 lg:-mt-5">
       <div class="flex items-center gap-2.5">
         <div class="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center">
           <Receipt class="w-5 h-5" />
@@ -329,7 +329,7 @@ async function submitInvoice() {
           <p class="text-[11px] text-slate-500">{{ isRtl ? 'فاتورة مبيعات (ERP)' : 'ERP Sales Invoice' }}</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2 flex-wrap w-full sm:w-auto">
         <select
           v-model.number="selectedSalesmanId"
           class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
@@ -347,7 +347,7 @@ async function submitInvoice() {
         <button
           @click="submitInvoice"
           :disabled="isSubmitting || isLoadingInvoice"
-          class="h-10 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md flex items-center gap-2 disabled:opacity-50"
+          class="h-10 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 disabled:opacity-50 flex-1 sm:flex-none"
         >
           <Save class="w-4 h-4" />
           <span>{{ isSubmitting ? t('saving') : (editingInvoiceId ? (t('updateInvoice') || 'Update') : t('save')) }}</span>
@@ -441,7 +441,70 @@ async function submitInvoice() {
         </button>
       </div>
 
-      <div class="overflow-x-auto">
+      <!-- Mobile: one card per line -->
+      <div class="md:hidden divide-y divide-slate-100">
+        <div v-for="(row, idx) in lines" :key="`m-${row.id}`" class="p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">#{{ idx + 1 }}</span>
+            <button @click="removeLine(row.id)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+              <Trash2 class="w-4 h-4" />
+            </button>
+          </div>
+
+          <input
+            v-model="row.query"
+            @focus="(e) => { row.showSuggestions = true; activeRowId = row.id; updateDropdownRect(e.target as HTMLElement) }"
+            @input="row.showSuggestions = true; if (row.product && row.query !== row.product.name_en) row.product = null; updateDropdownRect(($event.target as HTMLElement))"
+            @blur="setTimeout(() => { row.showSuggestions = false; if (activeRowId === row.id) activeRowId = null }, 150)"
+            type="text"
+            placeholder="Search product..."
+            class="w-full h-10 px-3 bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-500 rounded-lg text-xs focus:outline-none"
+          />
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('qty') }}</label>
+              <input
+                v-model.number="row.quantity"
+                type="number"
+                min="0.001"
+                :step="lineUnit(row)?.allow_fraction ? '0.001' : '1'"
+                class="w-full h-10 px-2 text-center bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono focus:outline-none focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('unit') }}</label>
+              <select
+                v-if="row.product"
+                v-model="row.unit_id"
+                class="w-full h-10 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:outline-none focus:border-blue-500"
+              >
+                <option v-for="unit in saleUnits(row.product)" :key="unit.unit_id ?? 'base'" :value="unit.unit_id">
+                  {{ unit.unit_code }}
+                </option>
+              </select>
+              <div v-else class="flex items-center h-10 px-2 text-slate-300">—</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-[11px]">
+            <div>
+              <p class="text-slate-500">{{ t('price') }}</p>
+              <p class="font-mono font-bold text-slate-700">{{ lineUnit(row) ? lineUnit(row)!.sale_price.toFixed(2) : '0.00' }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">Gross</p>
+              <p class="font-mono font-bold text-slate-900">{{ lineGross(row).toFixed(2) }}</p>
+            </div>
+            <div>
+              <p class="text-slate-500">VAT</p>
+              <p class="font-mono text-rose-600">{{ lineVat(row).toFixed(2) }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hidden md:block overflow-x-auto">
         <table class="w-full min-w-[900px] text-xs">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
             <tr>

@@ -4,12 +4,29 @@ type Query = Record<string, unknown>
 type Body = Record<string, unknown>
 
 /**
+ * The NestJS API listens on port 3000. When NUXT_PUBLIC_API_BASE is empty we
+ * call the API on the same host that serves the page, so a phone that opens
+ * http://192.168.1.10:3001 also talks to http://192.168.1.10:3000/api.
+ */
+function resolveApiBase(configured: string): string {
+  const value = (configured ?? '').trim()
+  if (value) return value.replace(/\/+$/, '')
+
+  if (typeof window !== 'undefined' && window.location.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:3000/api`
+  }
+
+  return 'http://localhost:3000/api'
+}
+
+/**
  * Thin wrapper around $fetch that points every call at the NestJS API and
  * attaches the Bearer token from the active auth session when present.
  * The base URL is configurable through NUXT_PUBLIC_API_BASE.
  */
 export function useApi() {
-  const { public: { apiBase } } = useRuntimeConfig()
+  const { public: { apiBase: configuredApiBase } } = useRuntimeConfig()
+  const apiBase = resolveApiBase(configuredApiBase)
 
   function authHeaders(path: string): Record<string, string> | undefined {
     if (path.startsWith('/auth/login')) return undefined

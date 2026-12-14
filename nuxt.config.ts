@@ -32,8 +32,10 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
-      // NestJS API in backend/. Override with NUXT_PUBLIC_API_BASE.
-      apiBase: 'http://localhost:3000/api'
+      // NestJS API in backend/. Empty means: use the same host as the page
+      // with port 3000, so phones on the Wi-Fi reach the PC that runs the API.
+      // Set NUXT_PUBLIC_API_BASE to force another address.
+      apiBase: ''
     }
   },
 

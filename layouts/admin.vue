@@ -225,7 +225,7 @@ function handleLogout() {
 </script>
 
 <template>
-  <div class="h-screen w-screen flex overflow-hidden bg-slate-100">
+  <div class="h-[var(--app-h)] w-full flex overflow-hidden bg-slate-100">
     <!-- Mobile backdrop -->
     <div
       v-if="sidebarOpen"
@@ -516,7 +516,7 @@ function handleLogout() {
         </div>
       </header>
 
-      <main class="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-5">
+      <main class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:p-5">
         <slot />
       </main>
     </div>

@@ -103,7 +103,7 @@ function handleNewSale() {
 </script>
 
 <template>
-  <div class="h-screen h-dvh w-full flex flex-col overflow-hidden bg-slate-100 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
+  <div class="h-[var(--app-h)] w-full flex flex-col overflow-hidden bg-slate-100 print:h-auto print:w-auto print:overflow-visible print:block print:bg-white">
     <!-- Top Navigation & Register Bar -->
     <HeaderNav class="print:hidden" />
 
@@ -131,10 +131,10 @@ function handleNewSale() {
     </div>
 
     <!-- POS Main Split Work Area -->
-    <main class="flex-1 flex overflow-hidden relative print:hidden">
+    <main class="flex-1 min-h-0 flex overflow-hidden relative print:hidden">
       <!-- Left / Center: Product Catalog & Search (Responsive Grid) -->
       <section
-        class="flex-1 flex-col min-w-0 h-full overflow-hidden"
+        class="flex-1 min-h-0 flex-col min-w-0 h-full overflow-hidden"
         :class="mobileTab === 'catalog' ? 'flex' : 'hidden md:flex'"
       >
         <ProductGrid />
@@ -142,7 +142,7 @@ function handleNewSale() {
 
       <!-- Right: Real-time Shopping Cart & Barcode Scanner Area -->
       <section
-        class="w-full md:w-[390px] lg:w-[440px] xl:w-[470px] h-full shrink-0"
+        class="w-full md:w-[390px] lg:w-[440px] xl:w-[470px] h-full min-h-0 shrink-0"
         :class="mobileTab === 'cart' ? 'block' : 'hidden md:block'"
       >
         <CartSidebar

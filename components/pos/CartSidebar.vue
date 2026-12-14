@@ -38,7 +38,7 @@ function handleHoldCart() {
 </script>
 
 <template>
-  <aside class="flex flex-col h-full bg-white border-s border-slate-200 select-none shadow-xl">
+  <aside class="flex flex-col h-full min-h-0 bg-white border-s border-slate-200 select-none shadow-xl">
     <!-- Top Action Bar & Barcode Scanner -->
     <div class="p-2.5 sm:p-3.5 border-b border-slate-200 bg-slate-50/80 space-y-2 sm:space-y-2.5 shrink-0">
       <div class="flex items-center gap-2">
@@ -116,7 +116,7 @@ function handleHoldCart() {
     </div>
 
     <!-- Cart Item List -->
-    <div class="flex-1 overflow-y-auto divide-y divide-slate-100 p-2.5">
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-100 p-2.5">
       <!-- Empty State -->
       <div
         v-if="cartStore.items.length === 0"
