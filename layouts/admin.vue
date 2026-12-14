@@ -170,8 +170,7 @@ const businessItems = computed(() => [
   { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' },
   { to: '/admin/accounts', label: t('accountListMenu'), icon: BookOpen, view: 'list', target: 'accounts' },
   { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' },
-  { to: '/admin/account-link', label: t('accountLinkMenu'), icon: Link2, view: 'list', target: 'account-link' },
-  { to: '/admin/zatca', label: t('zatcaMenu'), icon: ShieldCheck, view: 'list', target: 'zatca' }
+  { to: '/admin/account-link', label: t('accountLinkMenu'), icon: Link2, view: 'list', target: 'account-link' }
 ])
 
 const posItems = computed(() => [

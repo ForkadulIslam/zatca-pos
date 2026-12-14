@@ -2,9 +2,9 @@
  * ZATCA invoice verification.
  *
  * Each call sends one stored invoice to our API (`POST /api/zatca/invoices/:id/verify`).
- * Our NestJS server calls the ZATCA engine, keeps the answer on the invoice, and
- * returns the new status. Invoices are sent one by one, because the engine signs
- * them in order.
+ * Our NestJS server takes the device unit id of the invoice branch, calls the
+ * ZATCA engine, keeps the answer on the invoice, and returns the new status.
+ * Invoices are sent one by one, because the engine signs them in order.
  */
 
 export interface ZatcaVerifyResult {
@@ -18,20 +18,15 @@ export interface ZatcaVerifyResult {
 
 export function useZatcaVerify() {
   const { post } = useApi()
-  const { unitId, isMatched } = useZatca()
 
   const isRunning = ref(false)
   const doneCount = ref(0)
   const totalCount = ref(0)
   const lastError = ref('')
 
-  /** Sends one invoice. The branch `unit_id` comes from the saved session. */
+  /** Sends one invoice. The API uses the device of the invoice branch. */
   async function verifyInvoice(invoiceId: number): Promise<ZatcaVerifyResult> {
-    const id = unitId.value ?? readZatcaSession()?.unit_id ?? null
-    if (!id) {
-      throw new Error('Link the ZATCA device first')
-    }
-    return post<ZatcaVerifyResult>(`/zatca/invoices/${invoiceId}/verify`, { unit_id: id })
+    return post<ZatcaVerifyResult>(`/zatca/invoices/${invoiceId}/verify`, {})
   }
 
   /**
@@ -77,7 +72,6 @@ export function useZatcaVerify() {
   }
 
   return {
-    isMatched,
     isRunning,
     doneCount,
     totalCount,

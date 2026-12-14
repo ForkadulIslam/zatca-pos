@@ -36,6 +36,18 @@ export class Branch {
   @Column({ type: 'varchar', length: 255 })
   location: string;
 
+  /** ZATCA engine unit id of this branch device. Null until the branch links it. */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  zatca_unit_id: number | null;
+
+  /** Product key that matched the device, kept so the branch page can show it. */
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  zatca_product_key: string | null;
+
+  @Column({ type: 'datetime', precision: 3, nullable: true })
+  zatca_matched_at: Date | null;
+
   @CreateDateColumn({ type: 'datetime', precision: 3, default: () => 'CURRENT_TIMESTAMP(3)' })
   created_at: Date;
 

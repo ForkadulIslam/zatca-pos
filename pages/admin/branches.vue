@@ -8,7 +8,8 @@ import {
   MapPin,
   Building2,
   AlertTriangle,
-  RefreshCw
+  RefreshCw,
+  ShieldCheck
 } from 'lucide-vue-next'
 import { useTenancyStore } from '~/stores/tenancy'
 import { useLanguage } from '~/composables/useLanguage'
@@ -50,6 +51,10 @@ function openCreate() {
   editing.value = null
   modalError.value = ''
   modalOpen.value = true
+}
+
+function openZatca(branch: Branch) {
+  void navigateTo({ path: '/admin/zatca', query: { branchId: String(branch.id) } })
 }
 
 function openEdit(branch: Branch) {
@@ -217,6 +222,17 @@ async function handleSave(payload: BranchInput) {
               <td class="px-4 py-3">
                 <div class="flex items-center justify-end gap-1.5">
                   <button
+                    @click="openZatca(branch)"
+                    class="h-8 px-2.5 rounded-lg border text-[11px] font-bold transition-colors inline-flex items-center gap-1.5"
+                    :class="branch.zatca_unit_id
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      : 'border-slate-200 text-slate-600 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700'"
+                    :title="branch.zatca_unit_id ? `ZATCA unit ${branch.zatca_unit_id}` : t('zatcaTab')"
+                  >
+                    <ShieldCheck class="w-3.5 h-3.5" />
+                    <span class="hidden lg:inline">{{ t('zatcaDeviceBtn') }}</span>
+                  </button>
+                  <button
                     @click="openEdit(branch)"
                     class="p-2 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-100/70 transition-colors"
                     :title="t('editBtn')"
@@ -250,9 +266,22 @@ async function handleSave(payload: BranchInput) {
             <MapPin class="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span class="truncate">{{ branch.location }}</span>
           </p>
-          <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold text-[10px]">
-            {{ companyName(branch.company_id) }}
-          </span>
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold text-[10px]">
+              {{ companyName(branch.company_id) }}
+            </span>
+            <button
+              @click="openZatca(branch)"
+              class="h-8 px-2.5 rounded-lg border text-[10px] font-bold transition-colors inline-flex items-center gap-1.5"
+              :class="branch.zatca_unit_id
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 text-slate-600'"
+              :title="branch.zatca_unit_id ? `ZATCA unit ${branch.zatca_unit_id}` : t('zatcaTab')"
+            >
+              <ShieldCheck class="w-3.5 h-3.5" />
+              <span>{{ t('zatcaDeviceBtn') }}</span>
+            </button>
+          </div>
         </div>
       </div>
 

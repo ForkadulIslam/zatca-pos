@@ -5,6 +5,7 @@ import { InvoiceDetailEntity } from '../invoices/invoice-detail.entity.js';
 import { InvoiceReturnDetailEntity } from '../invoices/invoice-return-detail.entity.js';
 import { InvoiceEntity } from '../invoices/invoice.entity.js';
 import type { ZatcaVerificationStatus } from '../invoices/invoice.types.js';
+import { BranchService } from '../branch/branch.service.js';
 import {
   ZatcaService,
   type IssueInvoiceItem,
@@ -48,15 +49,28 @@ export class ZatcaVerificationService {
     @InjectRepository(InvoiceReturnDetailEntity)
     private readonly returnDetails: Repository<InvoiceReturnDetailEntity>,
     private readonly zatcaService: ZatcaService,
+    private readonly branchService: BranchService,
   ) {}
 
-  async verify(invoiceId: number, unitId: number): Promise<ZatcaVerificationResult> {
+  async verify(invoiceId: number): Promise<ZatcaVerificationResult> {
     const invoice = await this.invoices.findOneBy({ id: invoiceId });
     if (!invoice) {
       throw new NotFoundException(`Invoice ${invoiceId} was not found`);
     }
     // A return invoice goes to the engine as a simplified credit note.
     const isReturn = invoice.invoice_type === 'INV-RET';
+
+    // The device belongs to the invoice branch, so read its unit id from there.
+    if (!invoice.branch_id) {
+      throw new BadRequestException('This invoice has no branch');
+    }
+    const branch = await this.branchService.findOneOrFail(invoice.branch_id);
+    const unitId = branch.zatca_unit_id;
+    if (!unitId) {
+      throw new BadRequestException(
+        `Link the ZATCA device for branch ${branch.name} first`,
+      );
+    }
 
     // A verified invoice is never sent twice. A failed one can be sent again
     // from the list, for example after the branch certificate is fixed.

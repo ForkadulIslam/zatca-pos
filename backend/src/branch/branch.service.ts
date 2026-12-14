@@ -39,6 +39,22 @@ export class BranchService {
     }
   }
 
+  /** Saves the matched ZATCA device on the branch, so verify calls can use it. */
+  async saveZatcaLink(id: number, unitId: number, productKey: string): Promise<Branch> {
+    const result = await this.branches.update(
+      { id },
+      {
+        zatca_unit_id: unitId,
+        zatca_product_key: productKey,
+        zatca_matched_at: new Date(),
+      },
+    );
+    if (!result.affected) {
+      throw new NotFoundException(`Branch ${id} was not found`);
+    }
+    return this.findOneOrFail(id);
+  }
+
   async update(id: number, changes: UpdateBranchDto): Promise<Branch> {
     if (Object.keys(changes).length === 0) {
       return this.findOneOrFail(id);

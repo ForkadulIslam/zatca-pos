@@ -1,118 +1,61 @@
 /**
- * ZATCA branch session.
+ * ZATCA branch device link.
  *
- * The engine needs the branch `unit_id` before it can sign an invoice or a
- * credit note. Our NestJS API calls the engine, because the browser must not
- * talk to it directly. On success we keep `unit_id` in the browser session so
- * every later ZATCA call can use it.
+ * Each branch has its own ZATCA device. The API calls the engine, keeps the
+ * `unit_id` on the branch row, and uses it for every invoice of that branch.
+ * The browser does not store the unit id.
  */
 
-const ZATCA_SESSION_KEY = 'zatca.pos.session'
-
-export interface ZatcaBranchSession {
-  unit_id: number
-  custom_id: string | null
-  branch_name: string | null
-  vat_number: string | null
-  branch_product_key: string
-  matched_at: string
-}
-
-interface MatchBranchResponse {
-  success?: boolean
-  message?: string
+export interface ZatcaMatchResult {
+  success: boolean
+  message: string
+  /** Engine unit id of the branch device. */
   id: number
-  custom_id?: string | null
-  branch_name?: string | null
-  vat_number?: string | null
+  unit_id: number | null
+  branch_id: number
+  branch_name: string | null
+  custom_id: string | null
+  vat_number: string | null
+  matched_at: string | null
 }
 
-function isValidSession(value: unknown): value is ZatcaBranchSession {
-  if (!value || typeof value !== 'object') return false
-  const record = value as Partial<ZatcaBranchSession>
-  return typeof record.unit_id === 'number' && record.unit_id > 0
-}
-
-export function readZatcaSession(): ZatcaBranchSession | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.sessionStorage.getItem(ZATCA_SESSION_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    return isValidSession(parsed) ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-function writeZatcaSession(session: ZatcaBranchSession | null) {
-  if (typeof window === 'undefined') return
-  if (!session) {
-    window.sessionStorage.removeItem(ZATCA_SESSION_KEY)
-    return
-  }
-  window.sessionStorage.setItem(ZATCA_SESSION_KEY, JSON.stringify(session))
+interface MatchBranchResponse extends Partial<ZatcaMatchResult> {
+  message?: string
 }
 
 export function useZatca() {
   const { apiBase, post } = useApi()
-  const session = useState<ZatcaBranchSession | null>(
-    'zatca-branch-session',
-    () => readZatcaSession()
-  )
-
-  // On a full page load Nuxt restores the shared state as `null`, even when the
-  // browser session still holds a unit id. Read it back after the page is ready,
-  // so the verify buttons work and do not look disabled.
-  onMounted(() => {
-    if (!session.value) session.value = readZatcaSession()
-  })
-
-  const unitId = computed<number | null>(() => session.value?.unit_id ?? null)
-  const isMatched = computed(() => unitId.value !== null)
 
   /**
-   * Calls our API (`POST /api/zatca/match-branch`), which calls the ZATCA
-   * engine, and keeps the returned id as `unit_id`.
+   * Calls our API (`POST /api/zatca/match-branch`). The API finds the unit id
+   * of the product key and saves it on the branch.
    */
-  async function matchBranch(branchProductKey: string): Promise<ZatcaBranchSession> {
+  async function matchBranch(branchId: number, branchProductKey: string): Promise<ZatcaMatchResult> {
     const key = branchProductKey.trim()
     if (!key) throw new Error('Branch product key is required')
 
     const response = await post<MatchBranchResponse>('/zatca/match-branch', {
+      branch_id: branchId,
       branch_product_key: key
     })
 
-    const resolvedId = response?.id
-    if (typeof resolvedId !== 'number' || resolvedId <= 0) {
+    const unitId = response?.unit_id ?? response?.id
+    if (typeof unitId !== 'number' || unitId <= 0) {
       throw new Error(response?.message || 'The ZATCA engine did not return a unit id')
     }
 
-    const matched: ZatcaBranchSession = {
-      unit_id: resolvedId,
-      custom_id: response.custom_id ?? null,
-      branch_name: response.branch_name ?? null,
-      vat_number: response.vat_number ?? null,
-      branch_product_key: key,
-      matched_at: new Date().toISOString()
+    return {
+      success: response?.success ?? true,
+      message: response?.message ?? 'Branch product key matched successfully.',
+      id: unitId,
+      unit_id: unitId,
+      branch_id: response?.branch_id ?? branchId,
+      branch_name: response?.branch_name ?? null,
+      custom_id: response?.custom_id ?? null,
+      vat_number: response?.vat_number ?? null,
+      matched_at: response?.matched_at ?? null
     }
-
-    session.value = matched
-    writeZatcaSession(matched)
-    return matched
   }
 
-  function clearSession() {
-    session.value = null
-    writeZatcaSession(null)
-  }
-
-  return {
-    apiBase,
-    session,
-    unitId,
-    isMatched,
-    matchBranch,
-    clearSession
-  }
+  return { apiBase, matchBranch }
 }

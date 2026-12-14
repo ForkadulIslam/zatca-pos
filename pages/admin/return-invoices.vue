@@ -18,7 +18,7 @@
         <div class="flex items-center gap-2">
           <button
             @click="verifyAllReturns"
-            :disabled="zatcaRunning || !zatcaMatched || displayed.length === 0"
+            :disabled="zatcaRunning || displayed.length === 0"
             class="h-10 px-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold hover:bg-emerald-100 disabled:opacity-60 transition-colors flex items-center gap-1.5"
             :title="t('zatcaVerifyAll')"
           >
@@ -143,17 +143,6 @@
     </div>
 
     <div
-      v-if="!zatcaMatched"
-      class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold"
-    >
-      <ShieldAlert class="w-4 h-4 shrink-0 mt-0.5" />
-      <p>
-        {{ t('zatcaVerifyNeedUnit') }}
-        <NuxtLink to="/admin/zatca" class="underline font-bold">{{ t('zatcaMenu') }}</NuxtLink>
-      </p>
-    </div>
-
-    <div
       v-if="zatcaError"
       class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
     >
@@ -233,7 +222,7 @@
                   <button
                     v-if="ret.zatca_status !== 'VERIFIED'"
                     @click="verifyOne(ret)"
-                    :disabled="zatcaRunning || !zatcaMatched || zatcaBusyId === ret.id"
+                    :disabled="zatcaRunning || zatcaBusyId === ret.id"
                     class="h-7 px-2 rounded-lg border border-emerald-200 text-emerald-700 text-[10px] font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait transition-colors inline-flex items-center gap-1"
                     :title="ret.zatca_message ?? t('zatcaVerify')"
                   >
@@ -271,7 +260,6 @@ const { t, isRtl } = useLanguage()
 const { get } = useApi()
 const tenancyStore = useTenancyStore()
 const {
-  isMatched: zatcaMatched,
   isRunning: zatcaRunning,
   doneCount: zatcaDone,
   totalCount: zatcaTotal,
@@ -411,10 +399,6 @@ function applyZatca(target: ServerInvoice, result: ZatcaVerifyResult) {
 async function verifyOne(ret: ServerInvoice) {
   zatcaError.value = ''
   zatcaSummary.value = ''
-  if (!zatcaMatched.value) {
-    zatcaError.value = t('zatcaVerifyNeedUnit')
-    return
-  }
   if (zatcaBusyId.value !== null) return
   zatcaBusyId.value = ret.id
   try {
@@ -431,10 +415,6 @@ async function verifyOne(ret: ServerInvoice) {
 async function verifyAllReturns() {
   zatcaError.value = ''
   zatcaSummary.value = ''
-  if (!zatcaMatched.value) {
-    zatcaError.value = t('zatcaVerifyNeedUnit')
-    return
-  }
   const pending = displayed.value.filter((ret) => ret.zatca_status !== 'VERIFIED')
   if (pending.length === 0) {
     zatcaSummary.value = t('zatcaNothingToSend')

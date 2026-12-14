@@ -24,6 +24,10 @@ export interface Branch {
   code: string
   name: string
   location: string
+  /** ZATCA engine unit id of this branch device. Null until linked. */
+  zatca_unit_id: number | null
+  zatca_product_key: string | null
+  zatca_matched_at: string | null
   created_at: string
   updated_at: string
 }
@@ -40,7 +44,10 @@ export interface Salesman {
 }
 
 /** Payload accepted by POST /api/branches (id and timestamps are API generated). */
-export type BranchInput = Omit<Branch, 'id' | 'created_at' | 'updated_at'>
+export type BranchInput = Omit<
+  Branch,
+  'id' | 'created_at' | 'updated_at' | 'zatca_unit_id' | 'zatca_product_key' | 'zatca_matched_at'
+>
 
 /** Payload accepted by POST /api/salesmen (id and timestamps are API generated). */
 export type SalesmanInput = Omit<Salesman, 'id' | 'created_at' | 'updated_at'>
