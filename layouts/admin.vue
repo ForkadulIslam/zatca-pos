@@ -132,6 +132,12 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
+  if (route.path.startsWith('/admin/pos-return-invoices')) {
+    return t('posReturnInvoiceListTitle')
+  }
+  if (route.path.startsWith('/admin/pos-return-invoice')) {
+    return t('posReturnInvoiceMenu')
+  }
   if (route.path.startsWith('/admin/erp-invoices')) {
     return t('erpInvoiceListTitle') || 'ERP Invoices'
   }
@@ -175,7 +181,9 @@ const businessItems = computed(() => [
 
 const posItems = computed(() => [
   { to: '/', label: t('posOnScreenMenu'), icon: Monitor, path: '/' },
-  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' }
+  { to: '/admin/pos-report', label: t('dailyPosReportMenu'), icon: FileBarChart, path: '/admin/pos-report' },
+  { to: '/admin/pos-return-invoice', label: t('posReturnInvoiceMenu'), icon: RotateCcw, path: '/admin/pos-return-invoice' },
+  { to: '/admin/pos-return-invoices', label: t('posReturnInvoiceListMenu'), icon: FileBarChart, path: '/admin/pos-return-invoices' }
 ])
 
 const invoiceSaleItems = computed(() => [
@@ -204,7 +212,10 @@ const inBusiness = computed(() =>
   route.path.startsWith('/admin/zatca')
 )
 
-const inPos = computed(() => route.path.startsWith('/admin/pos-report'))
+const inPos = computed(() =>
+  route.path.startsWith('/admin/pos-report') ||
+  route.path.startsWith('/admin/pos-return-invoice')
+)
 
 const inInvoiceSale = computed(() =>
   route.path.startsWith('/admin/erp-invoice') || route.path.startsWith('/admin/return-invoice')
