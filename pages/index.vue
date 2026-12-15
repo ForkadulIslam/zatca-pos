@@ -10,7 +10,7 @@ import HeaderNav from '~/components/HeaderNav.vue'
 import ProductGrid from '~/components/pos/ProductGrid.vue'
 import CartSidebar from '~/components/pos/CartSidebar.vue'
 import CheckoutModal from '~/components/pos/CheckoutModal.vue'
-import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
+import ReceiptModal from '~/components/pos/ReceiptModal.vue'
 import DiscountModal from '~/components/pos/DiscountModal.vue'
 
 const authStore = useAuthStore()
@@ -208,12 +208,9 @@ function handleNewSale() {
       @complete="handleSaleCompleted"
     />
 
-    <InvoicePreviewModal
+    <ReceiptModal
       :is-open="isReceiptOpen"
       :invoice="completedInvoice"
-      preview-mode="pos"
-      success
-      show-new-sale
       @close="handleNewSale"
       @new-sale="handleNewSale"
     />

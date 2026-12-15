@@ -59,12 +59,12 @@
 }
 
 /* Invoice preview print styles.
-   The preview modal is teleported to <body>, so only that layer is visible
-   while printing. The component replaces the page size with A4 or 80mm when
-   it opens; this default keeps direct prints on A4. */
+   POS sale receipts use the classic 80mm thermal receipt (#thermal-receipt).
+   The shared preview modal is teleported to <body> and replaces the page size
+   with A4 or 80mm when it opens. */
 @page {
-  size: A4 portrait;
-  margin: 10mm;
+  size: 80mm auto;
+  margin: 2mm;
 }
 
 @media print {
@@ -74,10 +74,51 @@
     max-height: none !important;
     overflow: visible !important;
     background: #ffffff !important;
+    /* Disable antialiased smoothing so printed text stays sharp. */
+    -webkit-font-smoothing: auto !important;
+    -moz-osx-font-smoothing: auto !important;
   }
 
-  body > *:not([data-invoice-layer]) {
+  #__nuxt,
+  #__nuxt > div {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body:has([data-invoice-layer]) > *:not([data-invoice-layer]) {
     display: none !important;
+  }
+
+  /* Classic POS thermal receipt (80mm width, prints exactly as before). */
+  body:has(#thermal-receipt) * {
+    visibility: hidden;
+  }
+
+  body:has(#thermal-receipt) #thermal-receipt,
+  body:has(#thermal-receipt) #thermal-receipt * {
+    visibility: visible !important;
+    color: #000000 !important;
+  }
+
+  body:has(#thermal-receipt) #thermal-receipt {
+    position: static !important;
+    width: 76mm !important;
+    max-width: 100% !important;
+    margin: 0 auto !important;
+    padding: 2mm 3mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+    background: #ffffff !important;
   }
 
   [data-invoice-layer] {
@@ -130,9 +171,38 @@
     width: 76mm !important;
     max-width: 100% !important;
     margin: 0 auto !important;
-    padding: 1mm 0 !important;
-    font-size: 10.5px !important;
-    line-height: 1.35 !important;
+    padding: 2mm 1mm !important;
+    font-size: 12.5px !important;
+    line-height: 1.45 !important;
+    font-family: 'Segoe UI', Tahoma, Arial, 'Cairo', sans-serif !important;
+    font-weight: 500 !important;
+    -webkit-font-smoothing: auto !important;
+    -moz-osx-font-smoothing: auto !important;
+    text-rendering: geometricPrecision !important;
+  }
+
+  /* Thermal printers print only black dots. Gray text turns into a dotted
+     pattern and looks blurry, so print every receipt label in solid black. */
+  [data-print-root="pos"],
+  [data-print-root="pos"] * {
+    color: #000000 !important;
+    text-shadow: none !important;
+    -webkit-font-smoothing: auto !important;
+    -moz-osx-font-smoothing: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  [data-print-root="pos"] table,
+  [data-print-root="pos"] th,
+  [data-print-root="pos"] td {
+    font-size: 12px !important;
+  }
+
+  [data-print-root="pos"] p,
+  [data-print-root="pos"] span,
+  [data-print-root="pos"] div {
+    line-height: 1.45 !important;
   }
 
   body,

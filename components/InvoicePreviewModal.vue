@@ -27,6 +27,8 @@ type VatMode = 'included' | 'excluded'
 interface PreviewLine {
   key: string
   productName: string
+  /** Arabic product name, always printed under the English name on POS receipts. */
+  productNameAr: string
   sku: string
   unitCode: string
   quantity: number
@@ -133,6 +135,7 @@ const baseLines = computed<Omit<PreviewLine, 'title'>[]>(() => {
       return {
         key,
         productName: productNameOf(line.product),
+        productNameAr: line.product.name_ar?.trim() ?? '',
         sku: line.product.sku || line.product.barcode || '',
         unitCode: line.unit_code || line.product.unit || '',
         quantity: line.quantity,
@@ -151,6 +154,7 @@ const baseLines = computed<Omit<PreviewLine, 'title'>[]>(() => {
     return {
       key,
       productName: productNameOf(item.product),
+      productNameAr: item.product.name_ar?.trim() ?? '',
       sku: item.product.sku || item.product.barcode || '',
       unitCode: item.unit_code || item.product.unit || '',
       quantity: item.quantity,
@@ -640,22 +644,22 @@ function triggerPrint() {
           >
             <!-- Store header -->
             <div class="text-center border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
-              <h2 class="font-black text-base tracking-tight text-slate-900 font-sans break-words">
+              <h2 class="font-black text-lg tracking-tight text-slate-900 font-sans break-words">
                 {{ companyName || branchName }}
               </h2>
-              <p v-if="branchName && companyName" class="text-[10px] text-slate-600 font-sans mt-0.5 break-words">
+              <p v-if="branchName && companyName" class="text-xs text-slate-700 font-sans mt-0.5 break-words">
                 {{ branchName }}
               </p>
-              <p v-if="branchLocation" class="text-[10px] text-slate-500 font-sans break-words">
+              <p v-if="branchLocation" class="text-xs text-slate-600 font-sans break-words">
                 {{ branchLocation }}
               </p>
-              <div class="mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
+              <div class="mt-2 text-sm font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
                 {{ invoiceHeading }}
               </div>
-              <p class="text-[9px] text-slate-500 mt-1 tracking-wider">{{ invoiceSubheading }}</p>
+              <p class="text-[10px] text-slate-600 mt-1 tracking-wider">{{ invoiceSubheading }}</p>
               <span
                 v-if="invoice.paid_status"
-                class="mt-1 inline-flex px-2 py-0.5 rounded text-[9px] font-bold font-sans"
+                class="mt-1 inline-flex px-2 py-0.5 rounded text-[11px] font-bold font-sans"
                 :class="invoice.paid_status === 'Paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
               >
                 {{ paidLabel(invoice) }}
@@ -663,7 +667,7 @@ function triggerPrint() {
             </div>
 
             <!-- Metadata -->
-            <div class="text-[11px] space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
+            <div class="text-xs space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
               <div class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('vatNumber') }}:</span>
                 <span class="font-bold tabular-nums" dir="ltr">{{ invoice.vat_number }}</span>
@@ -696,7 +700,7 @@ function triggerPrint() {
 
             <!-- Items -->
             <div class="border-b border-dashed border-slate-300 pb-3">
-              <table class="w-full text-start text-[11px]">
+              <table class="w-full text-start text-xs">
                 <thead>
                   <tr class="text-slate-600 border-b border-slate-300 font-sans">
                     <th class="py-1 text-start">{{ t('item') }}</th>
@@ -706,14 +710,21 @@ function triggerPrint() {
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   <tr v-for="line in lines" :key="line.key" class="break-inside-avoid">
-                    <td class="py-1.5 pe-1 font-sans font-medium">
+                    <td class="py-1.5 pe-1 font-sans font-semibold">
                       <div class="break-words">{{ line.title }}</div>
-                      <div class="text-[9px] text-slate-500 font-mono tabular-nums">
+                      <div
+                        v-if="line.productNameAr && line.productNameAr !== line.title"
+                        class="text-xs font-arabic font-medium text-slate-800 break-words leading-snug"
+                        dir="rtl"
+                      >
+                        {{ line.productNameAr }}
+                      </div>
+                      <div class="text-[10px] text-slate-600 font-mono tabular-nums">
                         @ {{ money(displayUnitPrice(line)) }}<span v-if="line.discount > 0"> · -{{ money(displayDiscount(line)) }}</span>
                       </div>
                     </td>
                     <td class="py-1.5 text-center font-bold tabular-nums whitespace-nowrap">
-                      {{ formatQuantity(line.quantity) }}<span v-if="line.unitCode" class="text-[9px] text-slate-500 font-sans"> {{ line.unitCode }}</span>
+                      {{ formatQuantity(line.quantity) }}<span v-if="line.unitCode" class="text-[10px] text-slate-600 font-sans"> {{ line.unitCode }}</span>
                     </td>
                     <td class="py-1.5 text-end font-bold font-mono tabular-nums whitespace-nowrap">
                       {{ money(displayLineTotal(line)) }}
@@ -724,7 +735,7 @@ function triggerPrint() {
             </div>
 
             <!-- Totals -->
-            <div class="space-y-1 text-[11px] border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
+            <div class="space-y-1 text-xs border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
               <div class="flex justify-between">
                 <span class="text-slate-600 font-sans">{{ t('subtotalExclTax') }}:</span>
                 <span class="tabular-nums">{{ money(totals.subtotal) }} {{ t('sar') }}</span>
@@ -739,15 +750,15 @@ function triggerPrint() {
                 <span class="font-sans">{{ t('discountTotal') }}:</span>
                 <span class="tabular-nums">-{{ money(totals.discount) }} {{ t('sar') }}</span>
               </div>
-              <div v-if="!showVat" class="text-[9px] text-slate-500 font-sans">{{ t('vatExcluded') }}</div>
-              <div class="flex justify-between text-xs font-black pt-1.5 border-t border-slate-300 text-slate-900">
+              <div v-if="!showVat" class="text-[10px] text-slate-600 font-sans">{{ t('vatExcluded') }}</div>
+              <div class="flex justify-between text-sm font-black pt-1.5 border-t border-slate-300 text-slate-900">
                 <span class="font-sans">{{ showVat ? t('netPayable') : t('totalExclVat') }}:</span>
                 <span class="tabular-nums">{{ money(showVat ? totals.grand : totals.net) }} {{ t('sar') }}</span>
               </div>
             </div>
 
             <!-- Payment -->
-            <div class="text-[11px] space-y-0.5 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
+            <div class="text-xs space-y-0.5 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
               <div class="flex justify-between font-bold">
                 <span class="font-sans">{{ t('paymentMethod') }}:</span>
                 <span class="uppercase">{{ t(invoice.payment.method) }}</span>
@@ -774,10 +785,10 @@ function triggerPrint() {
                 alt="ZATCA QR"
                 class="w-28 h-28 border border-slate-200 rounded p-1 bg-white"
               >
-              <p v-if="showVat" class="text-[9px] text-slate-500 font-sans max-w-[240px] leading-tight">
+              <p v-if="showVat" class="text-[10px] text-slate-600 font-sans max-w-[250px] leading-snug">
                 {{ complianceNotice }}
               </p>
-              <p class="text-[10px] font-bold text-slate-800 font-sans">{{ t('thanksCustomer') }}</p>
+              <p class="text-xs font-bold text-slate-900 font-sans">{{ t('thanksCustomer') }}</p>
             </div>
           </div>
         </div>
