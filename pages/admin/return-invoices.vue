@@ -196,6 +196,7 @@
               <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('netPayable') }}</th>
               <th class="text-end font-bold px-4 py-3">ZATCA</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('actionsLabel') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -217,20 +218,19 @@
               <td class="px-4 py-2.5 text-end font-mono text-slate-600 tabular-nums">{{ ret.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-2.5 text-end font-mono font-black text-rose-700 tabular-nums">{{ ret.grand_total.toFixed(2) }}</td>
               <td class="px-4 py-2.5 text-end">
-                <div class="inline-flex items-center justify-end gap-1.5">
-                  <PosZatcaBadge :invoice="ret" />
-                  <button
-                    v-if="ret.zatca_status !== 'VERIFIED'"
-                    @click="verifyOne(ret)"
-                    :disabled="zatcaRunning || zatcaBusyId === ret.id"
-                    class="h-7 px-2 rounded-lg border border-emerald-200 text-emerald-700 text-[10px] font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait transition-colors inline-flex items-center gap-1"
-                    :title="ret.zatca_message ?? t('zatcaVerify')"
-                  >
-                    <Loader2 v-if="zatcaBusyId === ret.id" class="w-3 h-3 animate-spin" />
-                    <ShieldCheck v-else class="w-3 h-3" />
-                    <span>{{ zatcaBusyId === ret.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
-                  </button>
-                </div>
+                <PosZatcaBadge :invoice="ret" />
+              </td>
+              <td class="px-4 py-2.5 text-end">
+                <button
+                  type="button"
+                  @click.stop="toggleMenu(ret, $event)"
+                  class="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center justify-center align-middle"
+                  :title="t('actionsLabel')"
+                  aria-haspopup="menu"
+                  :aria-expanded="menuInvoice?.id === ret.id"
+                >
+                  <EllipsisVertical class="w-4 h-4" />
+                </button>
               </td>
             </tr>
           </tbody>
@@ -244,11 +244,52 @@
         <p class="text-sm font-bold text-slate-700">{{ isLoading ? t('loadingCatalog') : t('noReturnInvoices') }}</p>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div v-if="menuInvoice" class="fixed inset-0 z-40" @click="closeMenu"></div>
+      <div
+        v-if="menuInvoice"
+        class="fixed z-50 w-[180px] bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-900/10 p-1.5 text-xs"
+        :style="menuStyle"
+        role="menu"
+        @click.stop
+      >
+        <button
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('preview')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-700 font-bold hover:bg-slate-50 transition-colors text-start"
+        >
+          <Printer class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('previewBtn') }}</span>
+        </button>
+        <button
+          v-if="menuInvoice.zatca_status !== 'VERIFIED'"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('verify')"
+          :disabled="zatcaRunning || zatcaBusyId === menuInvoice.id"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-emerald-700 font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait transition-colors text-start"
+        >
+          <Loader2 v-if="zatcaBusyId === menuInvoice.id" class="w-3.5 h-3.5 shrink-0 animate-spin" />
+          <ShieldCheck v-else class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ zatcaBusyId === menuInvoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+        </button>
+      </div>
+    </Teleport>
+
+    <InvoicePreviewModal
+      :is-open="isPreviewOpen"
+      :invoice="previewInvoice"
+      preview-mode="a4"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { RotateCcw, RefreshCw, Search, X, Plus, FilterX, AlertTriangle, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-vue-next'
+import { RotateCcw, RefreshCw, Search, X, Plus, FilterX, AlertTriangle, ShieldCheck, ShieldAlert, Loader2, Printer, EllipsisVertical } from 'lucide-vue-next'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
 import { useTenancyStore } from '~/stores/tenancy'
 import type { ZatcaVerifyResult } from '~/composables/useZatcaVerify'
@@ -268,6 +309,10 @@ const {
 } = useZatcaVerify()
 
 const returns = ref<ServerInvoice[]>([])
+const previewInvoice = ref<ServerInvoice | null>(null)
+const isPreviewOpen = ref(false)
+const menuInvoice = ref<ServerInvoice | null>(null)
+const menuStyle = ref<{ top: string; left: string; width: string }>({ top: '0px', left: '0px', width: '180px' })
 const isLoading = ref(false)
 const errorMsg = ref('')
 const zatcaError = ref('')
@@ -332,6 +377,15 @@ async function loadReturns() {
 onMounted(() => {
   if (!tenancyStore.isLoaded) void tenancyStore.fetchAll()
   void loadReturns()
+  window.addEventListener('keydown', onMenuKeydown)
+  window.addEventListener('resize', closeMenu)
+  window.addEventListener('scroll', closeMenu, true)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onMenuKeydown)
+  window.removeEventListener('resize', closeMenu)
+  window.removeEventListener('scroll', closeMenu, true)
 })
 
 const cashierOptions = computed(() => {
@@ -385,6 +439,46 @@ const totals = computed(() => ({
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString()
+}
+
+function openPreview(ret: ServerInvoice) {
+  previewInvoice.value = ret
+  isPreviewOpen.value = true
+}
+
+function closeMenu() {
+  menuInvoice.value = null
+}
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeMenu()
+}
+
+/** Opens the row options menu next to the three-dot button. */
+function toggleMenu(ret: ServerInvoice, event: MouseEvent) {
+  if (menuInvoice.value?.id === ret.id) {
+    closeMenu()
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const width = 180
+  const count = ret.zatca_status !== 'VERIFIED' ? 2 : 1
+  const height = 12 + count * 34 + (count - 1) * 2
+  let left = rect.right - width
+  if (left < 8) left = 8
+  if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8)
+  let top = rect.bottom + 4
+  if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4)
+  menuStyle.value = { top: `${top}px`, left: `${left}px`, width: `${width}px` }
+  menuInvoice.value = ret
+}
+
+function runMenuAction(action: 'preview' | 'verify') {
+  const ret = menuInvoice.value
+  closeMenu()
+  if (!ret) return
+  if (action === 'preview') openPreview(ret)
+  else void verifyOne(ret)
 }
 
 /** Copies the ZATCA answer onto the row, so the badge updates at once. */

@@ -13,6 +13,7 @@ import { useProductStore } from '~/stores/products'
 import { useAuthStore } from '~/stores/auth'
 import { useTenancyStore } from '~/stores/tenancy'
 import { useLanguage } from '~/composables/useLanguage'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
 import { fromCents, splitInclusiveVat, toCents } from '~/utils/money'
 import type { Customer } from '~/types/customer'
@@ -72,6 +73,8 @@ const returnReason = ref('')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const successMessage = ref('')
+const previewInvoice = ref<ServerInvoice | null>(null)
+const isPreviewOpen = ref(false)
 
 const companySalesmen = computed(() => {
   const companyId = authStore.user?.company_id
@@ -397,6 +400,8 @@ async function submitReturn() {
     })
 
     successMessage.value = `${created.invoice_number} — ${t('originalInvoiceLabel')}: ${created.invoice_reference ?? selectedInvoice.value.invoice_number}`
+    previewInvoice.value = created
+    isPreviewOpen.value = true
     await Promise.all([
       loadInvoicesData(),
       productStore.refreshCatalog(),
@@ -787,5 +792,12 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <InvoicePreviewModal
+      :is-open="isPreviewOpen"
+      :invoice="previewInvoice"
+      preview-mode="a4"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>

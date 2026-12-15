@@ -208,8 +208,18 @@ const totals = computed(() => {
 })
 
 const isErp = computed(() => invoice.value?.invoice_type === 'ERP')
-const invoiceHeading = computed(() => (isErp.value ? t('taxInvoiceTitle') : t('receiptTitle')))
-const invoiceSubheading = computed(() => (isErp.value ? t('taxInvoiceSubtitle') : t('receiptSubtitle')))
+const isReturn = computed(() => invoice.value?.invoice_type === 'INV-RET')
+const invoiceHeading = computed(() => {
+  if (isReturn.value) return t('creditNoteTitle')
+  return isErp.value ? t('taxInvoiceTitle') : t('receiptTitle')
+})
+const invoiceSubheading = computed(() => {
+  if (isReturn.value) return t('creditNoteSubtitle')
+  return isErp.value ? t('taxInvoiceSubtitle') : t('receiptSubtitle')
+})
+const complianceNotice = computed(() =>
+  isReturn.value ? t('zatcaCreditNoteNotice') : t('zatcaComplianceNotice')
+)
 
 function displayUnitPrice(line: PreviewLine): number {
   return showVat.value ? line.unitPrice : line.unitPrice / (1 + line.vatRate)
@@ -480,6 +490,14 @@ function triggerPrint() {
                     <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
                     <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_number }}</dd>
                   </div>
+                  <div v-if="invoice.invoice_reference" class="flex gap-2 sm:justify-end">
+                    <dt class="text-slate-500">{{ t('originalInvoiceLabel') }}:</dt>
+                    <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_reference }}</dd>
+                  </div>
+                  <div v-if="invoice.return_reason" class="flex gap-2 sm:justify-end">
+                    <dt class="text-slate-500">{{ t('returnReasonPrintLabel') }}:</dt>
+                    <dd class="font-semibold break-words text-end">{{ invoice.return_reason }}</dd>
+                  </div>
                   <div class="flex gap-2 sm:justify-end">
                     <dt class="text-slate-500">{{ t('date') }}:</dt>
                     <dd class="font-mono">{{ formatDateTime(invoice.created_at) }}</dd>
@@ -585,7 +603,7 @@ function triggerPrint() {
                   class="w-28 h-28 border border-slate-200 p-1 bg-white shrink-0"
                 >
                 <div class="max-w-[250px] space-y-1">
-                  <p v-if="showVat" class="text-[9px] text-slate-500 leading-snug">{{ t('zatcaComplianceNotice') }}</p>
+                  <p v-if="showVat" class="text-[9px] text-slate-500 leading-snug">{{ complianceNotice }}</p>
                   <p v-if="!showVat" class="text-[10px] font-bold text-slate-600">{{ t('vatExcluded') }}</p>
                 </div>
               </div>
@@ -653,6 +671,14 @@ function triggerPrint() {
               <div class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('invoiceNo') }}:</span>
                 <span class="font-bold tabular-nums" dir="ltr">{{ invoice.invoice_number }}</span>
+              </div>
+              <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
+                <span class="text-slate-500 font-sans">{{ t('originalInvoiceLabel') }}:</span>
+                <span class="font-bold tabular-nums" dir="ltr">{{ invoice.invoice_reference }}</span>
+              </div>
+              <div v-if="invoice.return_reason" class="flex justify-between gap-2">
+                <span class="text-slate-500 font-sans">{{ t('returnReasonPrintLabel') }}:</span>
+                <span class="font-sans font-semibold text-end break-words">{{ invoice.return_reason }}</span>
               </div>
               <div class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('date') }}:</span>
@@ -749,7 +775,7 @@ function triggerPrint() {
                 class="w-28 h-28 border border-slate-200 rounded p-1 bg-white"
               >
               <p v-if="showVat" class="text-[9px] text-slate-500 font-sans max-w-[240px] leading-tight">
-                {{ t('zatcaComplianceNotice') }}
+                {{ complianceNotice }}
               </p>
               <p class="text-[10px] font-bold text-slate-800 font-sans">{{ t('thanksCustomer') }}</p>
             </div>
