@@ -251,6 +251,14 @@
               <td class="px-4 py-3 text-end">
                 <div class="inline-flex items-center justify-end gap-1.5">
                   <button
+                    @click="openPreview(invoice)"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5"
+                    :title="t('previewBtn')"
+                  >
+                    <Printer class="w-3.5 h-3.5" />
+                    <span>{{ t('previewBtn') }}</span>
+                  </button>
+                  <button
                     v-if="invoice.zatca_status !== 'VERIFIED'"
                     @click="openInvoice(invoice)"
                     class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 transition-colors inline-flex items-center gap-1.5"
@@ -300,6 +308,14 @@
             </div>
             <div class="flex items-center gap-1.5">
               <button
+                @click="openPreview(invoice)"
+                class="h-7 px-2 rounded-lg border border-slate-200 text-slate-600 text-[10px] font-bold hover:bg-slate-50 hover:text-slate-800 inline-flex items-center gap-1"
+                :title="t('previewBtn')"
+              >
+                <Printer class="w-3 h-3" />
+                <span>{{ t('previewBtn') }}</span>
+              </button>
+              <button
                 v-if="invoice.zatca_status !== 'VERIFIED'"
                 @click="verifyOne(invoice)"
                 :disabled="zatcaRunning || zatcaBusyId === invoice.id"
@@ -337,11 +353,19 @@
         <p class="text-sm font-bold text-slate-700">{{ isLoading ? t('loadingCatalog') : (t('noErpInvoices') || 'No ERP invoices found') }}</p>
       </div>
     </div>
+
+    <InvoicePreviewModal
+      :is-open="isPreviewOpen"
+      :invoice="previewInvoice"
+      preview-mode="a4"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw, ShieldCheck, ShieldAlert, Loader2, Search, X, FilterX } from 'lucide-vue-next'
+import { Receipt, RefreshCw, AlertTriangle, SquarePen, RotateCcw, ShieldCheck, ShieldAlert, Loader2, Search, X, FilterX, Printer } from 'lucide-vue-next'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ZatcaVerifyResult } from '~/composables/useZatcaVerify'
 import type { ServerInvoice } from '~/types/order'
@@ -359,6 +383,8 @@ const {
 } = useZatcaVerify()
 
 const invoices = ref<ServerInvoice[]>([])
+const previewInvoice = ref<ServerInvoice | null>(null)
+const isPreviewOpen = ref(false)
 const isLoading = ref(false)
 const errorMsg = ref('')
 const zatcaError = ref('')
@@ -482,6 +508,11 @@ function paymentLabel(invoice: ServerInvoice): string {
 
 function openInvoice(invoice: ServerInvoice) {
   navigateTo({ path: '/admin/erp-invoice', query: { edit: String(invoice.id) } })
+}
+
+function openPreview(invoice: ServerInvoice) {
+  previewInvoice.value = invoice
+  isPreviewOpen.value = true
 }
 
 function returnInvoice(invoice: ServerInvoice) {

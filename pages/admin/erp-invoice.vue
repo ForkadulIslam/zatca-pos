@@ -10,6 +10,7 @@ import {
   User,
   Package
 } from 'lucide-vue-next'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import { useCustomerStore } from '~/stores/customers'
 import { useProductStore } from '~/stores/products'
 import { useAuthStore } from '~/stores/auth'
@@ -254,6 +255,8 @@ const paidStatus = ref<'Paid' | 'Due'>('Paid')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const successMessage = ref('')
+const previewInvoice = ref<ServerInvoice | null>(null)
+const isPreviewOpen = ref(false)
 
 async function submitInvoice() {
   if (isSubmitting.value) return
@@ -300,6 +303,8 @@ async function submitInvoice() {
       result = await post<ServerInvoice>('/invoices', { invoice_type: 'ERP' as const, ...body })
     }
     successMessage.value = `${result.invoice_number} ${t('saved')}`
+    previewInvoice.value = result
+    isPreviewOpen.value = true
     // reset
     lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }]
     orderDiscount.value = 0
@@ -615,4 +620,11 @@ async function submitInvoice() {
       </button>
     </div>
   </Teleport>
+
+  <InvoicePreviewModal
+    :is-open="isPreviewOpen"
+    :invoice="previewInvoice"
+    preview-mode="a4"
+    @close="isPreviewOpen = false"
+  />
 </template>

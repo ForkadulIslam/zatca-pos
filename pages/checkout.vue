@@ -18,7 +18,7 @@ import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import { toReceiptInvoice, useCheckout } from '~/composables/useCheckout'
 import HeaderNav from '~/components/HeaderNav.vue'
-import ReceiptModal from '~/components/pos/ReceiptModal.vue'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
 
 const cartStore = useCartStore()
@@ -379,10 +379,13 @@ function handleNewSale() {
       </div>
     </main>
 
-    <ReceiptModal 
-      :is-open="isReceiptOpen" 
-      :invoice="completedInvoice" 
-      @close="isReceiptOpen = false"
+    <InvoicePreviewModal
+      :is-open="isReceiptOpen"
+      :invoice="completedInvoice"
+      preview-mode="pos"
+      success
+      show-new-sale
+      @close="handleNewSale"
       @new-sale="handleNewSale"
     />
   </div>
