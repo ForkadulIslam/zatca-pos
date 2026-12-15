@@ -14,11 +14,47 @@ import {
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
 import { useCartStore } from '~/stores/cart'
+import { useTenancyStore } from '~/stores/tenancy'
 
 const authStore = useAuthStore()
 const cartStore = useCartStore()
+const tenancyStore = useTenancyStore()
 const { t, currentLang, toggleLanguage, isRtl } = useLanguage()
 const route = useRoute()
+
+/** Company record for the signed-in user. */
+const company = computed(() => {
+  const companyId = authStore.user?.company_id
+  if (!companyId) return tenancyStore.company
+  return tenancyStore.companies.find(c => c.id === companyId) ?? null
+})
+
+/** Branch record: the salesman's branch, or the first branch of the company admin. */
+const branch = computed(() => {
+  const user = authStore.user
+  if (!user) return null
+  if (user.role === 'salesman') {
+    return tenancyStore.branches.find(b => b.id === user.branch_id) ?? null
+  }
+  return tenancyStore.branches.find(b => b.company_id === user.company_id) ?? null
+})
+
+const brandTitle = computed(() => {
+  const name = company.value?.name?.trim()
+  if (name) return name
+  return isRtl.value ? 'بقالة الرضا والبركة' : 'Al-Reda Grocery POS'
+})
+
+const brandSubtitle = computed(() => {
+  const parts: string[] = []
+  const branchName = branch.value?.name?.trim()
+  const location = branch.value?.location?.trim()
+  const vat = company.value?.vat_number?.trim()
+  if (branchName) parts.push(location && location !== branchName ? `${branchName} - ${location}` : branchName)
+  else if (location) parts.push(location)
+  if (vat) parts.push(`${isRtl.value ? 'رقم ضريبي' : 'VAT'}: ${vat}`)
+  return parts.join(' • ')
+})
 
 const currentTime = ref('')
 const userMenuOpen = ref(false)
@@ -44,6 +80,7 @@ function handleEscape(e: KeyboardEvent) {
 watch(() => route.path, closeUserMenu)
 
 onMounted(() => {
+  if (!tenancyStore.isLoaded) void tenancyStore.fetchAll()
   const updateTime = () => {
     const now = new Date()
     currentTime.value = now.toLocaleTimeString(currentLang.value === 'ar' ? 'ar-SA' : 'en-US', {
@@ -87,14 +124,14 @@ function toggleFullscreen() {
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <h1 class="font-extrabold text-white text-sm sm:text-lg leading-tight tracking-tight truncate">
-            {{ isRtl ? 'بقالة الرضا والبركة' : 'Al-Reda Grocery POS' }}
+            {{ brandTitle }}
           </h1>
           <span class="hidden sm:inline-flex shrink-0 whitespace-nowrap text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
             {{ t('register') }}
           </span>
         </div>
-        <p class="hidden sm:block text-[11px] text-slate-400 truncate">
-          {{ isRtl ? 'فرع السليمانية - الرياض • رقم ضريبي: 300078912300003' : 'Sulaimaniyah Branch • VAT: 300078912300003' }}
+        <p v-if="brandSubtitle" class="hidden sm:block text-[11px] text-slate-400 truncate">
+          {{ brandSubtitle }}
         </p>
       </div>
     </div>
@@ -227,8 +264,8 @@ function toggleFullscreen() {
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                 {{ t('register') }}
               </span>
-              <span class="text-slate-400 flex-1 min-w-0 truncate">
-                {{ isRtl ? 'فرع السليمانية • رقم ضريبي: 300078912300003' : 'Sulaimaniyah Branch • VAT: 300078912300003' }}
+              <span v-if="brandSubtitle" class="text-slate-400 flex-1 min-w-0 truncate">
+                {{ brandSubtitle }}
               </span>
             </div>
             <div class="flex items-center gap-1.5 text-emerald-300 font-bold">

@@ -24,6 +24,16 @@ const emit = defineEmits<{
 const { t, isRtl } = useLanguage()
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null)
 
+/** Company name shown at the top of the receipt, from the invoice company. */
+const companyName = computed(() => props.invoice?.company_name?.trim() || '')
+
+/** Branch name in the current language. */
+const branchName = computed(() => {
+  const inv = props.invoice
+  if (!inv) return ''
+  return (isRtl.value ? inv.branch_name_ar : inv.branch_name_en)?.trim() || inv.branch_name_en
+})
+
 /** Rates actually charged on this invoice, e.g. "15%" or "0% / 15%". */
 const vatLabel = computed(() => {
   const rates = [...new Set((props.invoice?.items ?? []).map(item => item.product.vat_rate ?? 0))]
@@ -34,7 +44,8 @@ watch([() => props.isOpen, () => props.invoice], async ([open, inv]) => {
   if (open && inv) {
     await nextTick()
     if (qrCanvasRef.value) {
-      const qrData = inv.qr_code_data || `Seller: Al-Reda Grocery\nVAT: ${inv.vat_number}\nDate: ${inv.created_at}\nTotal: ${inv.grand_total.toFixed(2)} SAR\nVAT: ${inv.tax_amount.toFixed(2)} SAR\nInvoice: ${inv.invoice_number}`
+      const seller = inv.company_name?.trim() || inv.branch_name_en || ''
+      const qrData = inv.qr_code_data || `Seller: ${seller}\nVAT: ${inv.vat_number}\nDate: ${inv.created_at}\nTotal: ${inv.grand_total.toFixed(2)} SAR\nVAT: ${inv.tax_amount.toFixed(2)} SAR\nInvoice: ${inv.invoice_number}`
 
       QRCode.toCanvas(qrCanvasRef.value, qrData, {
         width: 140,
@@ -101,13 +112,13 @@ onUnmounted(() => {
           <!-- Store Header -->
           <div class="text-center border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
             <h2 class="font-black text-base tracking-tight text-slate-900 font-sans">
-              {{ isRtl ? 'بقالة الرضا والبركة' : 'Al-Reda Grocery' }}
+              {{ companyName || branchName }}
             </h2>
-            <p class="text-[10px] text-slate-600 font-sans mt-0.5">
-              {{ isRtl ? 'مؤسسة البيع بالتجزئة للمواد الغذائية' : 'Food Retail Establishment' }}
+            <p v-if="branchName && companyName" class="text-[10px] text-slate-600 font-sans mt-0.5">
+              {{ branchName }}
             </p>
-            <p class="text-[10px] text-slate-500 font-sans">
-              {{ isRtl ? `${invoice.branch_name_ar} - الرياض` : `${invoice.branch_name_en} - Riyadh` }}
+            <p v-if="invoice.branch_location" class="text-[10px] text-slate-500 font-sans">
+              {{ invoice.branch_location }}
             </p>
             <div class="mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
               {{ t('receiptTitle') }}

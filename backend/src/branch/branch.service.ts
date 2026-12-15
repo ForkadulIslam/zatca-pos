@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
+import type { Company } from '../company/company.entity.js';
 import { CompanyService } from '../company/company.service.js';
 import { isDuplicateEntry } from '../common/typeorm-errors.js';
 import { Branch } from './branch.entity.js';
@@ -27,6 +28,27 @@ export class BranchService {
       throw new NotFoundException(`Branch ${id} was not found`);
     }
     return branch;
+  }
+
+  /** Branch with its company loaded, for receipts and invoice snapshots. */
+  async findOneWithCompanyOrFail(id: number): Promise<Branch & { company: Company }> {
+    const branch = await this.branches.findOne({
+      where: { id },
+      relations: { company: true },
+    });
+    if (!branch || !branch.company) {
+      throw new NotFoundException(`Branch ${id} was not found`);
+    }
+    return branch as Branch & { company: Company };
+  }
+
+  /** Branches with their company loaded, in one query. */
+  findWithCompanyByIds(ids: number[]): Promise<Array<Branch & { company: Company }>> {
+    if (ids.length === 0) return Promise.resolve([]);
+    return this.branches.find({
+      where: { id: In(ids) },
+      relations: { company: true },
+    }) as Promise<Array<Branch & { company: Company }>>;
   }
 
   async create(dto: CreateBranchDto): Promise<Branch> {

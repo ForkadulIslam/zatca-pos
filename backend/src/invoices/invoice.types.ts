@@ -61,8 +61,12 @@ export interface Invoice {
   cashier_id: number;
   cashier_name_en: string;
   cashier_name_ar: string;
+  /** Seller company name, resolved through the invoice branch. */
+  company_name: string | null;
   branch_name_en: string;
   branch_name_ar: string;
+  /** Branch address/location text, resolved through the invoice branch. */
+  branch_location: string | null;
   vat_number: string;
   items: InvoiceLine[];
   /** Totals excluding VAT. */

@@ -8,6 +8,7 @@ import { BUSINESS } from '../common/business.js';
 import { fromCents, splitInclusiveVat, toCents } from '../common/money.js';
 import { SalesmanService } from '../salesman/salesman.service.js';
 import type { Branch } from '../branch/branch.entity.js';
+import type { Company } from '../company/company.entity.js';
 import type { CreateInvoiceReturnDto } from './dto/create-invoice-return.dto.js';
 import type { CreateInvoiceDto, UpdateInvoiceDto } from './dto/create-invoice.dto.js';
 import type { Salesman } from '../salesman/salesman.entity.js';
@@ -48,6 +49,12 @@ interface PricedLine {
   taxableCents: number;
   netCents: number;
   taxCents: number;
+}
+
+/** Company and branch details shown on the receipt for one invoice. */
+interface InvoiceContext {
+  companyName: string;
+  branchLocation: string | null;
 }
 
 /** A cart priced from the catalog, ready to be written as header and lines. */
@@ -144,11 +151,41 @@ export class InvoicesService {
       else returnLinesByInvoice.set(line.invoice_id, [line]);
     }
 
+    const contexts = await this.contextByInvoice(headers);
+
     return headers.map((header) =>
       header.invoice_type === 'INV-RET'
-        ? this.toRecord(header, returnLinesByInvoice.get(header.id) ?? [])
-        : this.toRecord(header, saleLinesByInvoice.get(header.id) ?? []),
+        ? this.toRecord(header, returnLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null)
+        : this.toRecord(header, saleLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null),
     );
+  }
+
+  /** Company name and branch location per invoice id, via the snapshotted branch. */
+  private async contextByInvoice(headers: InvoiceEntity[]): Promise<Map<number, InvoiceContext>> {
+    const branchIds = [
+      ...new Set(
+        headers
+          .map((header) => header.branch_id)
+          .filter((id): id is number => typeof id === 'number'),
+      ),
+    ];
+    const result = new Map<number, InvoiceContext>();
+    if (branchIds.length === 0) return result;
+    const branches = await this.branchService.findWithCompanyByIds(branchIds);
+    const contextByBranch = new Map<number, InvoiceContext>(
+      branches.map((branch) => [
+        branch.id,
+        {
+          companyName: branch.company.name,
+          branchLocation: branch.location?.trim() || null,
+        },
+      ]),
+    );
+    for (const header of headers) {
+      const context = header.branch_id !== null ? contextByBranch.get(header.branch_id) : undefined;
+      if (context) result.set(header.id, context);
+    }
+    return result;
   }
 
   async findOne(id: number): Promise<Invoice> {
@@ -156,18 +193,19 @@ export class InvoicesService {
     if (!header) {
       throw new NotFoundException(`Invoice ${id} was not found`);
     }
+    const context = (await this.contextByInvoice([header])).get(header.id) ?? null;
     if (header.invoice_type === 'INV-RET') {
       const lines = await this.returnDetails.find({
         where: { invoice_id: id },
         order: { line_number: 'ASC' },
       });
-      return this.toRecord(header, lines);
+      return this.toRecord(header, lines, context);
     }
     const lines = await this.details.find({
       where: { invoice_id: id },
       order: { line_number: 'ASC' },
     });
-    return this.toRecord(header, lines);
+    return this.toRecord(header, lines, context);
   }
 
   /**
@@ -200,7 +238,8 @@ export class InvoicesService {
         : [];
     const productById = new Map(productRows.map((product) => [product.id, product]));
 
-    const invoice = this.toRecord(header, originalLines);
+    const context = (await this.contextByInvoice([header])).get(header.id) ?? null;
+    const invoice = this.toRecord(header, originalLines, context);
     const lines: ReturnableInvoiceLine[] = originalLines.map((line) => {
       const soldFactor = line.conversion_factor > 0 ? line.conversion_factor : 1;
       const soldMilli = toMilli(line.quantity);
@@ -263,7 +302,8 @@ export class InvoicesService {
     }
 
     const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
-    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+    const branch = await this.branchService.findOneWithCompanyOrFail(salesman.branch_id);
+    const company = branch.company;
     const priced = await this.priceInvoice(dto);
 
     for (const [productId, quantity] of priced.stockNeeded) {
@@ -290,9 +330,9 @@ export class InvoicesService {
       created_at: createdAt,
       customer_id: dto.customer_id?.trim() || null,
       customer_name: dto.customer_name?.trim() || null,
-      ...this.salesSnapshot(salesman, branch),
+      ...this.salesSnapshot(salesman, branch, company),
       ...totals,
-      qr_code_data: this.buildQrPayload(createdAt, priced),
+      qr_code_data: this.buildQrPayload(createdAt, priced, company),
       ...this.emptyZatcaState(),
     };
 
@@ -337,7 +377,10 @@ export class InvoicesService {
           : this.buildSalesTransactionRows(linkByChild, txTotals);
         await manager.getRepository(AccountTransactionDetail).insert(txRows);
 
-        return this.toRecord(savedHeader, rows);
+        return this.toRecord(savedHeader, rows, {
+          companyName: company.name,
+          branchLocation: branch.location?.trim() || null,
+        });
       });
     } catch (error) {
       // Two requests with the same key can pass the check above together. One
@@ -365,7 +408,8 @@ export class InvoicesService {
    */
   async createReturn(dto: CreateInvoiceReturnDto): Promise<Invoice> {
     const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
-    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+    const branch = await this.branchService.findOneWithCompanyOrFail(salesman.branch_id);
+    const company = branch.company;
 
     // Merge duplicate detail IDs in case a caller passes the same line twice.
     // A line keeps one unit per return document, so each line stays one row.
@@ -559,7 +603,7 @@ export class InvoicesService {
         created_at: createdAt,
         customer_id: original.customer_id,
         customer_name: original.customer_name,
-        ...this.salesSnapshot(salesman, branch),
+        ...this.salesSnapshot(salesman, branch, company),
         subtotal,
         tax_amount: taxAmount,
         discount_amount: fromCents(discountCents),
@@ -571,8 +615,8 @@ export class InvoicesService {
         card_amount: payment.card_amount ?? null,
         card_ref: payment.card_ref ?? null,
         qr_code_data: buildZatcaQrPayload({
-          sellerName: BUSINESS.sellerNameEn,
-          vatNumber: BUSINESS.vatNumber,
+          sellerName: company.name,
+          vatNumber: company.vat_number,
           timestamp: createdAt.toISOString(),
           total: grandTotal,
           vatTotal: taxAmount,
@@ -594,7 +638,10 @@ export class InvoicesService {
         costPriceTotal: Math.round(costPriceTotal * 100) / 100,
       });
 
-      return this.toRecord(savedHeader, rows);
+      return this.toRecord(savedHeader, rows, {
+        companyName: company.name,
+        branchLocation: branch.location?.trim() || null,
+      });
     });
   }
 
@@ -858,7 +905,8 @@ export class InvoicesService {
    */
   async update(id: number, dto: UpdateInvoiceDto): Promise<Invoice> {
     const salesman = await this.salesmanService.findOneOrFail(dto.salesman_id);
-    const branch = await this.branchService.findOneOrFail(salesman.branch_id);
+    const branch = await this.branchService.findOneWithCompanyOrFail(salesman.branch_id);
+    const company = branch.company;
     const priced = await this.priceInvoice(dto);
     const detailRows = this.buildDetailRows(priced.pricedLines);
     const totals = this.totalsSnapshot(priced);
@@ -902,7 +950,7 @@ export class InvoicesService {
         }
       }
 
-      Object.assign(header, this.salesSnapshot(salesman, branch), totals, {
+      Object.assign(header, this.salesSnapshot(salesman, branch, company), totals, {
         paid_status: dto.paid_status ?? header.paid_status,
       });
       if (dto.customer_id !== undefined) {
@@ -912,7 +960,7 @@ export class InvoicesService {
         header.customer_name = dto.customer_name?.trim() || null;
       }
       // The QR code stays signed against the original sale time and number.
-      header.qr_code_data = this.buildQrPayload(header.created_at, priced);
+      header.qr_code_data = this.buildQrPayload(header.created_at, priced, company);
       const savedHeader = await invoices.save(header);
 
       await manager.getRepository(InvoiceDetailEntity).delete({ invoice_id: id });
@@ -975,7 +1023,10 @@ export class InvoicesService {
         await txRepo.remove([...matchBySubType.values()]);
       }
 
-      return this.toRecord(savedHeader, rows);
+      return this.toRecord(savedHeader, rows, {
+        companyName: company.name,
+        branchLocation: branch.location?.trim() || null,
+      });
     });
   }
 
@@ -1231,7 +1282,7 @@ export class InvoicesService {
   }
 
   /** Snapshot columns that record who sold and from which branch. */
-  private salesSnapshot(salesman: Salesman, branch: Branch) {
+  private salesSnapshot(salesman: Salesman, branch: Branch, company: Company) {
     return {
       cashier_id: salesman.id,
       // The legacy snapshot columns are 120 chars wide; branch/salesman names are 180.
@@ -1240,7 +1291,8 @@ export class InvoicesService {
       branch_id: salesman.branch_id,
       branch_name_en: branch.name.slice(0, 120),
       branch_name_ar: branch.name.slice(0, 120),
-      vat_number: BUSINESS.vatNumber,
+      // The company VAT number is the seller VAT shown on the receipt and QR code.
+      vat_number: company.vat_number || BUSINESS.vatNumber,
     };
   }
 
@@ -1261,10 +1313,10 @@ export class InvoicesService {
     };
   }
 
-  private buildQrPayload(createdAt: Date, priced: PricedInvoice): string {
+  private buildQrPayload(createdAt: Date, priced: PricedInvoice, company: Company): string {
     return buildZatcaQrPayload({
-      sellerName: BUSINESS.sellerNameEn,
-      vatNumber: BUSINESS.vatNumber,
+      sellerName: company.name,
+      vatNumber: company.vat_number || BUSINESS.vatNumber,
       timestamp: createdAt.toISOString(),
       total: fromCents(priced.grandCents),
       vatTotal: fromCents(priced.taxCents),
@@ -1380,6 +1432,7 @@ export class InvoicesService {
   private toRecord(
     header: InvoiceEntity,
     lines: Array<Omit<InvoiceDetailEntity, 'id'> | Omit<InvoiceReturnDetailEntity, 'id'>>,
+    context: InvoiceContext | null = null,
   ): Invoice {
     const orderedLines = [...lines].sort((a, b) => a.line_number - b.line_number);
     const items: InvoiceLine[] = orderedLines.map((line) => {
@@ -1453,8 +1506,10 @@ export class InvoicesService {
       cashier_id: header.cashier_id,
       cashier_name_en: header.cashier_name_en,
       cashier_name_ar: header.cashier_name_ar,
+      company_name: context?.companyName ?? null,
       branch_name_en: header.branch_name_en,
       branch_name_ar: header.branch_name_ar,
+      branch_location: context?.branchLocation ?? null,
       vat_number: header.vat_number,
       items,
       subtotal: header.subtotal,

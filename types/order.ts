@@ -29,8 +29,12 @@ export interface Invoice {
   return_reason?: string | null
   cashier_name: string
   cashier_id: number
+  /** Seller company name from the company record. */
+  company_name?: string | null
   branch_name_en: string
   branch_name_ar: string
+  /** Branch address/location text from the branch record. */
+  branch_location?: string | null
   vat_number: string // 15-digit KSA VAT number (e.g. 300000000000003)
   /** NULL for the anonymous walk-in customer. */
   customer_id?: string | null
@@ -77,8 +81,10 @@ export interface ServerInvoice {
   cashier_id: number
   cashier_name_en: string
   cashier_name_ar: string
+  company_name: string | null
   branch_name_en: string
   branch_name_ar: string
+  branch_location: string | null
   vat_number: string
   items: ServerInvoiceLine[]
   subtotal: number
