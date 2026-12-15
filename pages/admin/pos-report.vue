@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { FileBarChart, RefreshCw, Receipt, AlertTriangle, SquarePen, ShieldCheck, ShieldAlert, Loader2, Search, X, FilterX } from 'lucide-vue-next'
+import { FileBarChart, RefreshCw, Receipt, AlertTriangle, SquarePen, ShieldCheck, ShieldAlert, Loader2, Search, X, FilterX, Printer, EllipsisVertical } from 'lucide-vue-next'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ZatcaVerifyResult } from '~/composables/useZatcaVerify'
 import type { ServerInvoice } from '~/types/order'
@@ -17,6 +18,10 @@ const {
 } = useZatcaVerify()
 
 const invoices = ref<ServerInvoice[]>([])
+const previewInvoice = ref<ServerInvoice | null>(null)
+const isPreviewOpen = ref(false)
+const menuInvoice = ref<ServerInvoice | null>(null)
+const menuStyle = ref<{ top: string; left: string; width: string }>({ top: '0px', left: '0px', width: '180px' })
 const isLoading = ref(false)
 const errorMsg = ref('')
 const zatcaError = ref('')
@@ -53,6 +58,15 @@ async function loadInvoices() {
 
 onMounted(() => {
   void loadInvoices()
+  window.addEventListener('keydown', onMenuKeydown)
+  window.addEventListener('resize', closeMenu)
+  window.addEventListener('scroll', closeMenu, true)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onMenuKeydown)
+  window.removeEventListener('resize', closeMenu)
+  window.removeEventListener('scroll', closeMenu, true)
 })
 
 function localDay(iso: string): string {
@@ -142,6 +156,47 @@ function formatDate(value: string): string {
 /** Opens this sale on the POS screen with its items and payment filled in. */
 function openInvoice(invoice: ServerInvoice) {
   navigateTo({ path: '/', query: { edit: String(invoice.id) } })
+}
+
+function openPreview(invoice: ServerInvoice) {
+  previewInvoice.value = invoice
+  isPreviewOpen.value = true
+}
+
+function closeMenu() {
+  menuInvoice.value = null
+}
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeMenu()
+}
+
+/** Opens the row options menu next to the three-dot button. */
+function toggleMenu(invoice: ServerInvoice, event: MouseEvent) {
+  if (menuInvoice.value?.id === invoice.id) {
+    closeMenu()
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const width = 180
+  const count = invoice.zatca_status !== 'VERIFIED' ? 2 : 1
+  const height = 12 + count * 34 + (count - 1) * 2
+  let left = rect.right - width
+  if (left < 8) left = 8
+  if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8)
+  let top = rect.bottom + 4
+  if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4)
+  menuStyle.value = { top: `${top}px`, left: `${left}px`, width: `${width}px` }
+  menuInvoice.value = invoice
+}
+
+function runMenuAction(action: 'preview' | 'verify' | 'edit') {
+  const invoice = menuInvoice.value
+  closeMenu()
+  if (!invoice) return
+  if (action === 'preview') openPreview(invoice)
+  else if (action === 'verify') void verifyOne(invoice)
+  else openInvoice(invoice)
 }
 
 /** Copies the ZATCA answer onto the row, so the label updates at once. */
@@ -396,7 +451,7 @@ async function verifyAllInvoices() {
               <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('netPayable') }}</th>
               <th class="text-end font-bold px-4 py-3">ZATCA</th>
-              <th class="text-end font-bold px-4 py-3">{{ t('editBtn') }}</th>
+              <th class="text-end font-bold px-4 py-3">{{ t('actionsLabel') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
@@ -418,30 +473,18 @@ async function verifyAllInvoices() {
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ invoice.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ invoice.grand_total.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end">
-                <div class="inline-flex items-center justify-end gap-1.5">
-                  <PosZatcaBadge :invoice="invoice" />
-                  <button
-                    v-if="invoice.zatca_status !== 'VERIFIED'"
-                    @click="verifyOne(invoice)"
-                    :disabled="zatcaRunning || zatcaBusyId === invoice.id"
-                    class="h-8 px-2.5 rounded-lg border border-emerald-200 text-emerald-700 text-[11px] font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait transition-colors inline-flex items-center gap-1.5"
-                    :title="invoice.zatca_message ?? t('zatcaVerify')"
-                  >
-                    <Loader2 v-if="zatcaBusyId === invoice.id" class="w-3.5 h-3.5 animate-spin" />
-                    <ShieldCheck v-else class="w-3.5 h-3.5" />
-                    <span>{{ zatcaBusyId === invoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
-                  </button>
-                </div>
+                <PosZatcaBadge :invoice="invoice" />
               </td>
               <td class="px-4 py-3 text-end">
                 <button
-                  v-if="invoice.zatca_status !== 'VERIFIED'"
-                  @click="openInvoice(invoice)"
-                  class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition-colors inline-flex items-center gap-1.5"
-                  :title="t('editInvoice')"
+                  type="button"
+                  @click.stop="toggleMenu(invoice, $event)"
+                  class="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center justify-center align-middle"
+                  :title="t('actionsLabel')"
+                  aria-haspopup="menu"
+                  :aria-expanded="menuInvoice?.id === invoice.id"
                 >
-                  <SquarePen class="w-3.5 h-3.5" />
-                  <span>{{ t('editBtn') }}</span>
+                  <EllipsisVertical class="w-4 h-4" />
                 </button>
               </td>
             </tr>
@@ -473,25 +516,16 @@ async function verifyAllInvoices() {
           <div class="flex items-center justify-between gap-1.5">
             <PosZatcaBadge :invoice="invoice" />
             <button
-              v-if="invoice.zatca_status !== 'VERIFIED'"
-              @click="verifyOne(invoice)"
-              :disabled="zatcaRunning || zatcaBusyId === invoice.id"
-              class="h-7 px-2 rounded-lg border border-emerald-200 text-emerald-700 text-[10px] font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-1"
+              type="button"
+              @click.stop="toggleMenu(invoice, $event)"
+              class="h-8 w-8 shrink-0 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center justify-center"
+              :title="t('actionsLabel')"
+              aria-haspopup="menu"
+              :aria-expanded="menuInvoice?.id === invoice.id"
             >
-              <Loader2 v-if="zatcaBusyId === invoice.id" class="w-3 h-3 animate-spin" />
-              <ShieldCheck v-else class="w-3 h-3" />
-              <span>{{ zatcaBusyId === invoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+              <EllipsisVertical class="w-4 h-4" />
             </button>
           </div>
-          <button
-            v-if="invoice.zatca_status !== 'VERIFIED'"
-            @click="openInvoice(invoice)"
-            class="w-full h-9 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 transition-colors flex items-center justify-center gap-1.5"
-            :title="t('editInvoice')"
-          >
-            <SquarePen class="w-4 h-4" />
-            <span>{{ t('editInvoice') }}</span>
-          </button>
         </div>
       </div>
 
@@ -502,5 +536,55 @@ async function verifyAllInvoices() {
         <p class="text-sm font-bold text-slate-700">{{ isLoading ? t('loadingCatalog') : t('noPosInvoices') }}</p>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div v-if="menuInvoice" class="fixed inset-0 z-40" @click="closeMenu"></div>
+      <div
+        v-if="menuInvoice"
+        class="fixed z-50 w-[180px] bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-900/10 p-1.5 text-xs"
+        :style="menuStyle"
+        role="menu"
+        @click.stop
+      >
+        <button
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('preview')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-700 font-bold hover:bg-slate-50 transition-colors text-start"
+        >
+          <Printer class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('previewBtn') }}</span>
+        </button>
+        <button
+          v-if="menuInvoice.zatca_status !== 'VERIFIED'"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('verify')"
+          :disabled="zatcaRunning || zatcaBusyId === menuInvoice.id"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-emerald-700 font-bold hover:bg-emerald-50 disabled:opacity-60 disabled:cursor-wait transition-colors text-start"
+        >
+          <Loader2 v-if="zatcaBusyId === menuInvoice.id" class="w-3.5 h-3.5 shrink-0 animate-spin" />
+          <ShieldCheck v-else class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ zatcaBusyId === menuInvoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+        </button>
+        <button
+          v-if="menuInvoice.zatca_status !== 'VERIFIED'"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('edit')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-700 font-bold hover:bg-slate-50 transition-colors text-start"
+        >
+          <SquarePen class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('editBtn') }}</span>
+        </button>
+      </div>
+    </Teleport>
+
+    <InvoicePreviewModal
+      :is-open="isPreviewOpen"
+      :invoice="previewInvoice"
+      preview-mode="pos"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>
