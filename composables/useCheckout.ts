@@ -15,6 +15,8 @@ export function toReceiptInvoice(row: ServerInvoice, useArabicName: boolean): In
     cashier_name: useArabicName ? row.cashier_name_ar : row.cashier_name_en,
     cashier_id: row.cashier_id,
     company_name: row.company_name,
+    company_details: row.company_details,
+    customer_details: row.customer_details,
     branch_name_en: row.branch_name_en,
     branch_name_ar: row.branch_name_ar,
     branch_location: row.branch_location,

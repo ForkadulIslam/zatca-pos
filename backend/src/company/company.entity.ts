@@ -28,6 +28,10 @@ export class Company {
   @Column({ type: 'varchar', length: 20 })
   crn: string;
 
+  /** Company mobile number shown on printed receipts. */
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  phone: string | null;
+
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 64 })
   custom_id: string;

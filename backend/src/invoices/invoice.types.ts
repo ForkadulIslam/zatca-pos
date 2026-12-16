@@ -46,6 +46,33 @@ export interface InvoiceLine {
   line_total: number;
 }
 
+export interface InvoiceCompanyDetails {
+  name: string;
+  vat_number: string;
+  crn: string;
+  phone: string | null;
+  city: string;
+  city_subdivision: string;
+  street: string;
+  building: string;
+  postal: string;
+  plot: string;
+}
+
+export interface InvoiceCustomerDetails {
+  name: string;
+  vat_number: string | null;
+  crn: string | null;
+  phone: string | null;
+  email: string | null;
+  street: string | null;
+  building: string | null;
+  city: string | null;
+  city_subdivision: string | null;
+  postal: string | null;
+  plot: string | null;
+}
+
 export interface Invoice {
   id: number;
   invoice_number: string;
@@ -63,6 +90,10 @@ export interface Invoice {
   cashier_name_ar: string;
   /** Seller company name, resolved through the invoice branch. */
   company_name: string | null;
+  /** Full seller company details for printed documents. */
+  company_details?: InvoiceCompanyDetails | null;
+  /** Full customer details when the invoice is linked to a customer. */
+  customer_details?: InvoiceCustomerDetails | null;
   branch_name_en: string;
   branch_name_ar: string;
   /** Branch address/location text, resolved through the invoice branch. */

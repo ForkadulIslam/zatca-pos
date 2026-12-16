@@ -24,6 +24,11 @@ const emit = defineEmits<{
 const { t, isRtl } = useLanguage()
 const qrCanvasRef = ref<HTMLCanvasElement | null>(null)
 
+const companyDetails = computed(() => props.invoice?.company_details ?? null)
+const sellerCrn = computed(() => companyDetails.value?.crn?.trim() || '')
+const sellerPhone = computed(() => companyDetails.value?.phone?.trim() || '')
+const sellerVat = computed(() => companyDetails.value?.vat_number?.trim() || props.invoice?.vat_number || '')
+
 /** Rates actually charged on this invoice, e.g. "15%" or "0% / 15%". */
 const vatLabel = computed(() => {
   const rates = [...new Set((props.invoice?.items ?? []).map(item => item.product.vat_rate ?? 0))]
@@ -109,6 +114,17 @@ onUnmounted(() => {
             <p v-if="invoice.branch_location" class="text-[10px] text-slate-500 font-sans">
               {{ invoice.branch_location }}
             </p>
+            <div class="mt-1 text-[10px] text-slate-600 font-sans space-y-0.5 print:text-black">
+              <p v-if="sellerCrn">
+                {{ t('crnLabel') }}: <span class="font-bold" dir="ltr">{{ sellerCrn }}</span>
+              </p>
+              <p v-if="sellerPhone">
+                {{ t('phoneLabel') }}: <span class="font-bold" dir="ltr">{{ sellerPhone }}</span>
+              </p>
+              <p>
+                {{ t('vatNumber') }}: <span class="font-bold" dir="ltr">{{ sellerVat }}</span>
+              </p>
+            </div>
             <div class="mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
               {{ t('receiptTitle') }}
             </div>
@@ -116,10 +132,6 @@ onUnmounted(() => {
           </div>
           <!-- Metadata -->
           <div class="text-[11px] space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
-            <div class="flex justify-between gap-2">
-              <span class="text-slate-500 font-sans">{{ t('vatNumber') }}:</span>
-              <span class="font-bold tabular-nums">{{ invoice.vat_number }}</span>
-            </div>
             <div class="flex justify-between gap-2">
               <span class="text-slate-500 font-sans">{{ t('invoiceNo') }}:</span>
               <span class="font-bold tabular-nums">{{ invoice.invoice_number }}</span>

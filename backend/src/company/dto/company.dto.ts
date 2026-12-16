@@ -1,9 +1,16 @@
 import { z } from 'zod';
 
+const nullableText = (max: number) =>
+  z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? null : val),
+    z.string().trim().max(max).nullable().optional(),
+  );
+
 const companyFields = z.object({
   name: z.string().trim().min(1).max(180),
   vat_number: z.string().trim().min(1).max(15),
   crn: z.string().trim().min(1).max(20),
+  phone: nullableText(32),
   custom_id: z.string().trim().min(1).max(64),
   model: z.string().trim().min(1).max(180),
   industry: z.string().trim().min(1).max(180),

@@ -6,10 +6,7 @@ import {
   Eye,
   X,
   FileText,
-  Receipt,
-  Pencil,
-  RotateCcw,
-  Info
+  Receipt
 } from 'lucide-vue-next'
 import QRCode from 'qrcode'
 import type { Invoice, ServerInvoice, ServerInvoiceLine } from '~/types/order'
@@ -71,12 +68,6 @@ const { t, isRtl } = useLanguage()
 const invoice = computed(() => props.invoice)
 const mode = ref<PreviewMode>(props.previewMode)
 const vatMode = ref<VatMode>('included')
-const showEditor = ref(false)
-
-// Print-only edits. They are never saved to the invoice.
-const companyDraft = ref('')
-const branchDraft = ref('')
-const titleDrafts = ref<Record<string, string>>({})
 
 const qrDataUrl = ref('')
 let qrToken = 0
@@ -103,8 +94,8 @@ function branchNameOf(inv: PreviewInvoice): string {
   return (isRtl.value ? (ar || en) : (en || ar)) || ''
 }
 
-const companyDefault = computed(() => invoice.value?.company_name?.trim() || '')
-const branchDefault = computed(() => (invoice.value ? branchNameOf(invoice.value) : ''))
+const companyName = computed(() => invoice.value?.company_name?.trim() || '')
+const branchName = computed(() => (invoice.value ? branchNameOf(invoice.value) : ''))
 
 const cashierName = computed(() => {
   const inv = invoice.value
@@ -117,6 +108,41 @@ const cashierName = computed(() => {
 
 const customerName = computed(() => invoice.value?.customer_name?.trim() || '')
 const branchLocation = computed(() => invoice.value?.branch_location?.trim() || '')
+const companyDetails = computed(() => invoice.value?.company_details ?? null)
+const customerDetails = computed(() => invoice.value?.customer_details ?? null)
+const sellerVat = computed(() => companyDetails.value?.vat_number?.trim() || invoice.value?.vat_number || '')
+const sellerCrn = computed(() => companyDetails.value?.crn?.trim() || '')
+const sellerPhone = computed(() => companyDetails.value?.phone?.trim() || '')
+
+function addressLine(parts: Array<string | null | undefined>): string {
+  return parts.filter((part): part is string => Boolean(part && part.trim())).join(' · ')
+}
+
+const companyAddress = computed(() => {
+  const c = companyDetails.value
+  if (!c) return ''
+  return addressLine([
+    c.plot ? `${t('plotLabel')}: ${c.plot}` : '',
+    c.building ? `${t('buildingLabel')}: ${c.building}` : '',
+    c.street ? `${t('streetLabel')}: ${c.street}` : '',
+    c.city_subdivision ? `${t('citySubdivisionLabel')}: ${c.city_subdivision}` : '',
+    c.city ? `${t('cityLabel')}: ${c.city}` : '',
+    c.postal ? `${t('postalLabel')}: ${c.postal}` : ''
+  ])
+})
+
+const customerAddress = computed(() => {
+  const c = customerDetails.value
+  if (!c) return ''
+  return addressLine([
+    c.plot ? `${t('plotLabel')}: ${c.plot}` : '',
+    c.building ? `${t('buildingLabel')}: ${c.building}` : '',
+    c.street ? `${t('streetLabel')}: ${c.street}` : '',
+    c.city_subdivision ? `${t('citySubdivisionLabel')}: ${c.city_subdivision}` : '',
+    c.city ? `${t('cityLabel')}: ${c.city}` : '',
+    c.postal ? `${t('postalLabel')}: ${c.postal}` : ''
+  ])
+})
 
 /** Raw lines without the editable title; recomputed only when the invoice changes. */
 const baseLines = computed<Omit<PreviewLine, 'title'>[]>(() => {
@@ -171,26 +197,9 @@ const baseLines = computed<Omit<PreviewLine, 'title'>[]>(() => {
 const lines = computed<PreviewLine[]>(() =>
   baseLines.value.map(line => ({
     ...line,
-    title: (titleDrafts.value[line.key] ?? line.productName).trim() || line.productName
+    title: line.productName
   }))
 )
-
-const companyName = computed(() => companyDraft.value.trim() || companyDefault.value)
-const branchName = computed(() => branchDraft.value.trim() || branchDefault.value)
-
-function resetEdits() {
-  companyDraft.value = companyDefault.value
-  branchDraft.value = branchDefault.value
-  const next: Record<string, string> = {}
-  for (const line of baseLines.value) next[line.key] = line.productName
-  titleDrafts.value = next
-}
-
-const hasEdits = computed(() => {
-  if (companyDraft.value.trim() !== companyDefault.value) return true
-  if (branchDraft.value.trim() !== branchDefault.value) return true
-  return baseLines.value.some(line => (titleDrafts.value[line.key] ?? line.productName).trim() !== line.productName)
-})
 
 const showVat = computed(() => vatMode.value === 'included')
 const hasLineDiscount = computed(() => lines.value.some(line => line.discount > 0))
@@ -274,15 +283,13 @@ async function renderQr(inv: PreviewInvoice) {
   }
 }
 
-// Each open starts clean: invoice defaults, VAT included, edits closed.
+// Each open starts clean: invoice defaults and VAT included.
 watch(
   [() => props.isOpen, () => props.invoice],
   ([open, inv]) => {
     if (!open || !inv) return
     mode.value = props.previewMode
     vatMode.value = 'included'
-    showEditor.value = false
-    resetEdits()
     void renderQr(inv)
   },
   { immediate: true }
@@ -406,56 +413,6 @@ function triggerPrint() {
           </div>
 
           <div class="flex-1"></div>
-
-          <button
-            v-if="hasEdits"
-            type="button"
-            class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 inline-flex items-center gap-1.5"
-            @click="resetEdits"
-          >
-            <RotateCcw class="w-3.5 h-3.5" />
-            <span>{{ t('resetEdits') }}</span>
-          </button>
-          <button
-            type="button"
-            class="h-8 px-2.5 rounded-lg border text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
-            :class="showEditor ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-700 hover:bg-slate-50'"
-            @click="showEditor = !showEditor"
-          >
-            <Pencil class="w-3.5 h-3.5" />
-            <span>{{ showEditor ? t('hideEditDetails') : t('editDetails') }}</span>
-          </button>
-        </div>
-
-        <!-- Print-only edits panel (screen only) -->
-        <div
-          v-if="showEditor"
-          data-invoice-chrome
-          class="shrink-0 max-h-[38dvh] overflow-y-auto px-3 sm:px-4 py-3 bg-blue-50/60 border-b border-blue-100 space-y-3 print:hidden"
-        >
-          <p class="text-[11px] font-semibold text-blue-900/80 flex items-start gap-1.5">
-            <Info class="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>{{ t('editsPrintOnlyNote') }}</span>
-          </p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label class="block text-[10px] font-bold text-slate-600 mb-1">{{ t('companyNameField') }}</label>
-              <input v-model="companyDraft" type="text" class="admin-input !h-9" :placeholder="companyDefault">
-            </div>
-            <div>
-              <label class="block text-[10px] font-bold text-slate-600 mb-1">{{ t('branchNameField') }}</label>
-              <input v-model="branchDraft" type="text" class="admin-input !h-9" :placeholder="branchDefault">
-            </div>
-          </div>
-          <div v-if="lines.length">
-            <label class="block text-[10px] font-bold text-slate-600 mb-1">{{ t('productTitleLabel') }}</label>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div v-for="(line, idx) in lines" :key="line.key" class="flex items-center gap-1.5">
-                <span class="w-5 shrink-0 text-[10px] font-bold text-slate-400 text-end">{{ idx + 1 }}</span>
-                <input v-model="titleDrafts[line.key]" type="text" class="admin-input !h-9" :placeholder="line.productName">
-              </div>
-            </div>
-          </div>
         </div>
 
         <!-- Preview scroll area -->
@@ -469,61 +426,103 @@ function triggerPrint() {
             data-print-root="a4"
             class="mx-auto w-full max-w-[190mm] bg-white text-slate-900 rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8"
           >
-            <!-- Seller and invoice header -->
-            <div class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
-              <div class="min-w-0 space-y-1">
-                <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
-                  {{ companyName || branchName }}
-                </h1>
-                <p v-if="branchName && companyName" class="text-sm font-bold text-slate-700 break-words">
-                  {{ branchName }}
-                </p>
-                <p v-if="branchLocation" class="text-xs text-slate-500 break-words">
-                  {{ branchLocation }}
-                </p>
-                <p class="text-xs text-slate-600">
+            <!-- Row 1: Seller / company info -->
+            <div class="border-b-2 border-slate-900 pb-4 space-y-1">
+              <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
+                {{ companyName || branchName }}
+              </h1>
+              <p v-if="branchName && companyName" class="text-sm font-bold text-slate-700 break-words">
+                {{ branchName }}
+              </p>
+              <p v-if="branchLocation" class="text-xs text-slate-500 break-words">
+                {{ branchLocation }}
+              </p>
+              <p v-if="companyAddress" class="text-xs text-slate-500 break-words">
+                {{ companyAddress }}
+              </p>
+              <p class="text-xs text-slate-600 break-words">
+                <span v-if="sellerCrn">
+                  <span class="font-bold">{{ t('crnLabel') }}:</span>
+                  <span class="font-mono font-bold" dir="ltr">{{ sellerCrn }}</span>
+                </span>
+                <span v-if="sellerCrn && sellerPhone" class="mx-1.5">·</span>
+                <span v-if="sellerPhone">
+                  <span class="font-bold">{{ t('phoneLabel') }}:</span>
+                  <span class="font-mono font-bold" dir="ltr">{{ sellerPhone }}</span>
+                </span>
+                <span v-if="(sellerCrn || sellerPhone) && sellerVat" class="mx-1.5">·</span>
+                <span>
                   <span class="font-bold">{{ t('vatNumber') }}:</span>
-                  <span class="font-mono font-bold" dir="ltr">{{ invoice.vat_number }}</span>
+                  <span class="font-mono font-bold" dir="ltr">{{ sellerVat }}</span>
+                </span>
+              </p>
+            </div>
+
+            <!-- Row 2: Customer info -->
+            <div v-if="customerName || customerDetails" class="pt-4">
+              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('customerNameLabel') }}</p>
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mt-0.5 text-[11px] text-slate-600">
+                  <p class="text-xs font-bold text-slate-800 break-words">
+                    {{ customerDetails?.name || customerName || '—' }}
+                  </p>
+                  <p v-if="customerDetails?.vat_number">
+                    <span class="font-bold">{{ t('vatNumber') }}:</span>
+                    <span class="font-mono" dir="ltr">{{ customerDetails.vat_number }}</span>
+                  </p>
+                  <p v-if="customerDetails?.crn">
+                    <span class="font-bold">{{ t('crnLabel') }}:</span>
+                    <span class="font-mono" dir="ltr">{{ customerDetails.crn }}</span>
+                  </p>
+                  <p v-if="customerDetails?.phone">
+                    <span class="font-bold">{{ t('phoneLabel') }}:</span>
+                    <span class="font-mono" dir="ltr">{{ customerDetails.phone }}</span>
+                  </p>
+                  <p v-if="customerDetails?.email">
+                    <span class="font-bold">{{ t('emailLabel') }}:</span>
+                    <span class="font-mono" dir="ltr">{{ customerDetails.email }}</span>
+                  </p>
+                  <p v-if="!customerDetails && invoice.customer_id" class="text-[10px] text-slate-500 font-mono" dir="ltr">
+                    #{{ invoice.customer_id }}
+                  </p>
+                </div>
+                <p v-if="customerAddress" class="text-[11px] text-slate-500 mt-0.5 break-words">
+                  {{ customerAddress }}
                 </p>
               </div>
-              <div class="text-start sm:text-end space-y-1">
+            </div>
+
+            <!-- Row 3: Invoice summary -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-4">
+              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">{{ invoiceHeading }}</p>
                 <p class="text-[11px] font-semibold text-slate-500">{{ invoiceSubheading }}</p>
-                <dl class="text-[11px] space-y-0.5 pt-1">
-                  <div class="flex gap-2 sm:justify-end">
+                <dl class="text-[11px] space-y-0.5 pt-1.5">
+                  <div class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
                     <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_number }}</dd>
                   </div>
-                  <div v-if="invoice.invoice_reference" class="flex gap-2 sm:justify-end">
+                  <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('originalInvoiceLabel') }}:</dt>
                     <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_reference }}</dd>
                   </div>
-                  <div v-if="invoice.return_reason" class="flex gap-2 sm:justify-end">
+                  <div v-if="invoice.return_reason" class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('returnReasonPrintLabel') }}:</dt>
                     <dd class="font-semibold break-words text-end">{{ invoice.return_reason }}</dd>
                   </div>
-                  <div class="flex gap-2 sm:justify-end">
+                  <div class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('date') }}:</dt>
                     <dd class="font-mono">{{ formatDateTime(invoice.created_at) }}</dd>
                   </div>
-                  <div class="flex gap-2 sm:justify-end">
+                  <div class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('cashier') }}:</dt>
                     <dd class="font-semibold">{{ cashierName }}</dd>
                   </div>
-                  <div class="flex gap-2 sm:justify-end">
+                  <div class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('invoiceTypeLabel') }}:</dt>
                     <dd class="font-mono font-bold">{{ invoice.invoice_type }}</dd>
                   </div>
                 </dl>
-              </div>
-            </div>
-
-            <!-- Customer and payment info -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-4">
-              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('customerNameLabel') }}</p>
-                <p class="text-xs font-bold text-slate-800 break-words">{{ customerName || '—' }}</p>
-                <p v-if="invoice.customer_id" class="text-[10px] text-slate-500 font-mono" dir="ltr">#{{ invoice.customer_id }}</p>
               </div>
               <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
                 <div class="flex items-center justify-between gap-2">
@@ -653,6 +652,17 @@ function triggerPrint() {
               <p v-if="branchLocation" class="text-xs text-slate-600 font-sans break-words">
                 {{ branchLocation }}
               </p>
+              <div class="mt-1 text-[10px] text-slate-600 font-sans space-y-0.5 print:text-black">
+                <p v-if="sellerCrn">
+                  {{ t('crnLabel') }}: <span class="font-bold" dir="ltr">{{ sellerCrn }}</span>
+                </p>
+                <p v-if="sellerPhone">
+                  {{ t('phoneLabel') }}: <span class="font-bold" dir="ltr">{{ sellerPhone }}</span>
+                </p>
+                <p>
+                  {{ t('vatNumber') }}: <span class="font-bold" dir="ltr">{{ sellerVat }}</span>
+                </p>
+              </div>
               <div class="mt-2 text-sm font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
                 {{ invoiceHeading }}
               </div>
@@ -668,10 +678,6 @@ function triggerPrint() {
 
             <!-- Metadata -->
             <div class="text-xs space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
-              <div class="flex justify-between gap-2">
-                <span class="text-slate-500 font-sans">{{ t('vatNumber') }}:</span>
-                <span class="font-bold tabular-nums" dir="ltr">{{ invoice.vat_number }}</span>
-              </div>
               <div class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('invoiceNo') }}:</span>
                 <span class="font-bold tabular-nums" dir="ltr">{{ invoice.invoice_number }}</span>

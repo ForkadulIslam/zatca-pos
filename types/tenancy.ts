@@ -5,6 +5,7 @@ export interface Company {
   name: string
   vat_number: string
   crn: string
+  phone: string | null
   custom_id: string
   model: string
   industry: string

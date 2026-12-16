@@ -8,6 +8,33 @@ export type InvoiceType = 'POS' | 'ERP' | 'INV-RET'
 
 export type PaidStatus = 'Paid' | 'Due'
 
+export interface CompanyDetails {
+  name: string
+  vat_number: string
+  crn: string
+  phone: string | null
+  city: string
+  city_subdivision: string
+  street: string
+  building: string
+  postal: string
+  plot: string
+}
+
+export interface CustomerDetails {
+  name: string
+  vat_number: string | null
+  crn: string | null
+  phone: string | null
+  email: string | null
+  street: string | null
+  building: string | null
+  city: string | null
+  city_subdivision: string | null
+  postal: string | null
+  plot: string | null
+}
+
 export interface PaymentDetails {
   method: PaymentMethod
   cash_tendered?: number
@@ -31,6 +58,10 @@ export interface Invoice {
   cashier_id: number
   /** Seller company name from the company record. */
   company_name?: string | null
+  /** Full seller company details for printed receipts. */
+  company_details?: CompanyDetails | null
+  /** Full customer details when the invoice is linked to a customer. */
+  customer_details?: CustomerDetails | null
   branch_name_en: string
   branch_name_ar: string
   /** Branch address/location text from the branch record. */
@@ -78,6 +109,8 @@ export interface ServerInvoice {
   return_reason?: string | null
   customer_id: string | null
   customer_name: string
+  company_details?: CompanyDetails | null
+  customer_details?: CustomerDetails | null
   cashier_id: number
   cashier_name_en: string
   cashier_name_ar: string

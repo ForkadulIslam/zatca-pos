@@ -25,6 +25,7 @@ function emptyForm(): CompanyInput {
     name: '',
     vat_number: '',
     crn: '',
+    phone: '',
     custom_id: '',
     model: '',
     industry: '',
@@ -44,6 +45,7 @@ function toForm(company: Company): CompanyInput {
     name: company.name,
     vat_number: company.vat_number,
     crn: company.crn,
+    phone: company.phone ?? '',
     custom_id: company.custom_id,
     model: company.model,
     industry: company.industry,
@@ -85,6 +87,7 @@ async function save() {
       name: form.value.name.trim(),
       vat_number: form.value.vat_number.trim(),
       crn: form.value.crn.trim(),
+      phone: form.value.phone.trim() || null,
       custom_id: form.value.custom_id.trim(),
       model: form.value.model.trim(),
       industry: form.value.industry.trim(),
@@ -199,6 +202,10 @@ async function save() {
         <label class="block">
           <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('crnLabel') }}</span>
           <input v-model="form.crn" required maxlength="20" class="admin-input font-mono" dir="ltr" />
+        </label>
+        <label class="block">
+          <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('phoneLabel') }}</span>
+          <input v-model="form.phone" maxlength="32" class="admin-input font-mono" dir="ltr" placeholder="+966500000000" />
         </label>
         <label class="block">
           <span class="block text-xs font-bold text-slate-700 mb-1">{{ t('customIdLabel') }}</span>

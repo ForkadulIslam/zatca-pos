@@ -15,11 +15,14 @@ import type { Salesman } from '../salesman/salesman.entity.js';
 import { AccountLink } from '../account-links/account-link.entity.js';
 import { AccountTransactionDetail } from '../account-transaction-details/account-transaction-detail.entity.js';
 import { Product } from '../catalog/product.entity.js';
+import { Customer } from '../customer/customer.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
 import type {
   Invoice,
+  InvoiceCompanyDetails,
+  InvoiceCustomerDetails,
   InvoiceLine,
   PaymentDetails,
   ReturnableInvoice,
@@ -51,10 +54,12 @@ interface PricedLine {
   taxCents: number;
 }
 
-/** Company and branch details shown on the receipt for one invoice. */
+/** Company, branch and customer details shown on the receipt for one invoice. */
 interface InvoiceContext {
   companyName: string;
   branchLocation: string | null;
+  companyDetails: InvoiceCompanyDetails | null;
+  customerDetails: InvoiceCustomerDetails | null;
 }
 
 /** A cart priced from the catalog, ready to be written as header and lines. */
@@ -173,7 +178,38 @@ export class InvoicesService {
     });
   }
 
-  /** Company name and branch location per invoice id, via the snapshotted branch. */
+  private companyDetails(company: Company): InvoiceCompanyDetails {
+    return {
+      name: company.name,
+      vat_number: company.vat_number,
+      crn: company.crn,
+      phone: company.phone ?? null,
+      city: company.city,
+      city_subdivision: company.city_subdivision,
+      street: company.street,
+      building: company.building,
+      postal: company.postal,
+      plot: company.plot,
+    };
+  }
+
+  private customerDetails(customer: Customer): InvoiceCustomerDetails {
+    return {
+      name: customer.name,
+      vat_number: customer.vat_number,
+      crn: customer.crn,
+      phone: customer.phone ?? null,
+      email: customer.email ?? null,
+      street: customer.street,
+      building: customer.building,
+      city: customer.city,
+      city_subdivision: customer.city_subdivision,
+      postal: customer.postal,
+      plot: customer.plot,
+    };
+  }
+
+  /** Company, branch and customer details per invoice id. */
   private async contextByInvoice(headers: InvoiceEntity[]): Promise<Map<number, InvoiceContext>> {
     const branchIds = [
       ...new Set(
@@ -182,21 +218,43 @@ export class InvoicesService {
           .filter((id): id is number => typeof id === 'number'),
       ),
     ];
-    const result = new Map<number, InvoiceContext>();
-    if (branchIds.length === 0) return result;
-    const branches = await this.branchService.findWithCompanyByIds(branchIds);
-    const contextByBranch = new Map<number, InvoiceContext>(
-      branches.map((branch) => [
-        branch.id,
-        {
-          companyName: branch.company.name,
-          branchLocation: branch.location?.trim() || null,
-        },
-      ]),
+    const customerIds = [
+      ...new Set(
+        headers
+          .map((header) => (header.customer_id ? Number(header.customer_id) : NaN))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    ];
+    const [branches, customers] = await Promise.all([
+      branchIds.length > 0 ? this.branchService.findWithCompanyByIds(branchIds) : Promise.resolve([]),
+      customerIds.length > 0
+        ? this.dataSource.getRepository(Customer).find({ where: { id: In(customerIds) } })
+        : Promise.resolve([] as Customer[]),
+    ]);
+    const detailsByBranch = new Map<number, InvoiceCompanyDetails>(
+      branches.map((branch) => [branch.id, this.companyDetails(branch.company)]),
     );
+    const locationByBranch = new Map<number, string | null>(
+      branches.map((branch) => [branch.id, branch.location?.trim() || null]),
+    );
+    const customerById = new Map<number, InvoiceCustomerDetails>(
+      customers.map((customer) => [customer.id, this.customerDetails(customer)]),
+    );
+    const result = new Map<number, InvoiceContext>();
     for (const header of headers) {
-      const context = header.branch_id !== null ? contextByBranch.get(header.branch_id) : undefined;
-      if (context) result.set(header.id, context);
+      const companyDetails =
+        header.branch_id !== null ? detailsByBranch.get(header.branch_id) ?? null : null;
+      const branchLocation =
+        header.branch_id !== null ? locationByBranch.get(header.branch_id) ?? null : null;
+      const customerDetails = header.customer_id
+        ? customerById.get(Number(header.customer_id)) ?? null
+        : null;
+      result.set(header.id, {
+        companyName: companyDetails?.name ?? '',
+        branchLocation,
+        companyDetails,
+        customerDetails,
+      });
     }
     return result;
   }
@@ -355,7 +413,7 @@ export class InvoicesService {
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
     try {
-      return await this.runLockedTransaction(
+      const invoiceId = await this.runLockedTransaction(
         this.invoiceNumberLockName(createdAt, branch.id),
         async (manager) => {
           // The number is read while the per-branch/day lock is held, so two
@@ -400,12 +458,10 @@ export class InvoicesService {
             : this.buildSalesTransactionRows(linkByChild, txTotals);
           await manager.getRepository(AccountTransactionDetail).insert(txRows);
 
-          return this.toRecord(savedHeader, rows, {
-            companyName: company.name,
-            branchLocation: branch.location?.trim() || null,
-          });
+          return savedHeader.id;
         },
       );
+      return this.findOne(invoiceId);
     } catch (error) {
       // Two requests with the same key can pass the check above together. One
       // commits; the other rolls back (stock too) and returns that invoice.
@@ -448,7 +504,7 @@ export class InvoicesService {
 
     const createdAt = new Date();
 
-    return this.runLockedTransaction(
+    const returnInvoiceId = await this.runLockedTransaction(
       this.invoiceNumberLockName(createdAt, branch.id, 'RET'),
       async (manager) => {
       const invoiceNumber = await this.nextInvoiceNumber(manager, createdAt, branch.id, 'RET');
@@ -664,12 +720,10 @@ export class InvoicesService {
         costPriceTotal: Math.round(costPriceTotal * 100) / 100,
       });
 
-      return this.toRecord(savedHeader, rows, {
-        companyName: company.name,
-        branchLocation: branch.location?.trim() || null,
-      });
+      return savedHeader.id;
       },
     );
+    return this.findOne(returnInvoiceId);
   }
 
   /**
@@ -943,7 +997,7 @@ export class InvoicesService {
       0,
     );
 
-    return this.dataSource.transaction(async (manager) => {
+    const savedId = await this.dataSource.transaction(async (manager) => {
       const invoices = manager.getRepository(InvoiceEntity);
       const header = await invoices.findOne({
         where: { id },
@@ -1059,11 +1113,9 @@ export class InvoicesService {
         await txRepo.remove([...matchBySubType.values()]);
       }
 
-      return this.toRecord(savedHeader, rows, {
-        companyName: company.name,
-        branchLocation: branch.location?.trim() || null,
-      });
+      return savedHeader.id;
     });
+    return this.findOne(savedId);
   }
 
   /**
@@ -1598,6 +1650,8 @@ export class InvoicesService {
       cashier_name_en: header.cashier_name_en,
       cashier_name_ar: header.cashier_name_ar,
       company_name: context?.companyName ?? null,
+      company_details: context?.companyDetails ?? null,
+      customer_details: context?.customerDetails ?? null,
       branch_name_en: header.branch_name_en,
       branch_name_ar: header.branch_name_ar,
       branch_location: context?.branchLocation ?? null,
