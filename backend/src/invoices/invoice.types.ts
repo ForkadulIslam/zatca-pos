@@ -77,6 +77,8 @@ export interface Invoice {
   payment: PaymentDetails;
   /** Base64 ZATCA Phase 1 TLV payload for the receipt QR code. */
   qr_code_data: string;
+  /** True when at least one return invoice points to this sale. */
+  has_returns?: boolean;
   /** NULL until this invoice is sent to the ZATCA engine. */
   zatca_status?: ZatcaVerificationStatus | null;
   zatca_verified_at?: string | null;

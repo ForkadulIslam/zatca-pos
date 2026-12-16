@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, Repository, type EntityManager } from 'typeorm';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { ProductUnitEntity } from '../catalog/product-unit.entity.js';
 import { Product } from '../catalog/product.entity.js';
@@ -25,8 +25,8 @@ interface PreparedLine {
 interface IncomingCost {
   baseQuantity: number;
   netCents: number;
-  /** Unit rows to refresh with the price just paid. */
-  unitCosts: Map<number, number>;
+  /** Per unit: quantity and net cost in cents, to weight repeated lines. */
+  unitCosts: Map<number, { quantity: number; netCents: number }>;
 }
 
 @Injectable()
@@ -63,9 +63,13 @@ export class PurchasesService {
   async create(dto: CreatePurchaseDto): Promise<Purchase> {
     const supplier = await this.supplierService.findOneOrFail(dto.supplier_id);
     const createdAt = new Date();
-    const purchaseNumber = await this.nextPurchaseNumber(createdAt);
 
-    const purchaseId = await this.dataSource.transaction(async (manager) => {
+    const purchaseId = await this.runLockedTransaction(
+      this.purchaseNumberLockName(createdAt),
+      async (manager) => {
+      // The number is read while the day lock is held, so parallel purchases
+      // can never pick the same purchase number.
+      const purchaseNumber = await this.nextPurchaseNumber(manager, createdAt);
       const purchaseRepo = manager.getRepository(PurchaseEntity);
       const detailRepo = manager.getRepository(PurchaseDetailEntity);
       const productRepo = manager.getRepository(Product);
@@ -161,11 +165,17 @@ export class PurchasesService {
         const cost = incoming.get(product.id) ?? {
           baseQuantity: 0,
           netCents: 0,
-          unitCosts: new Map<number, number>(),
+          unitCosts: new Map<number, { quantity: number; netCents: number }>(),
         };
         cost.baseQuantity += baseQuantity;
         cost.netCents += netCents;
-        cost.unitCosts.set(selected.unit_id, item.unit_cost);
+        // Base-unit purchases never overwrite the weighted-average base cost.
+        if (selected.unit_id !== product.base_unit_id) {
+          const unitEntry = cost.unitCosts.get(selected.unit_id) ?? { quantity: 0, netCents: 0 };
+          unitEntry.quantity += item.quantity;
+          unitEntry.netCents += netCents;
+          cost.unitCosts.set(selected.unit_id, unitEntry);
+        }
         incoming.set(product.id, cost);
       }
 
@@ -218,7 +228,9 @@ export class PurchasesService {
             { cost_price: fromCents(averageCents) },
           );
         }
-        for (const [unitId, unitCost] of cost.unitCosts) {
+        for (const [unitId, entry] of cost.unitCosts) {
+          if (entry.quantity <= 0) continue;
+          const unitCost = fromCents(Math.round(entry.netCents / entry.quantity));
           await productUnitRepo.update(
             { product_id: productId, unit_id: unitId },
             { cost_price: unitCost },
@@ -227,7 +239,8 @@ export class PurchasesService {
       }
 
       return header.id;
-    });
+      },
+    );
 
     return this.findOne(purchaseId);
   }
@@ -299,7 +312,59 @@ export class PurchasesService {
     };
   }
 
-  private async nextPurchaseNumber(date: Date): Promise<string> {
+  private purchaseNumberLockName(date: Date): string {
+    const day = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('');
+    return `purchase-number:${day}`;
+  }
+
+  /**
+   * Runs a transaction while holding a MySQL named lock on the same connection.
+   * The lock is released only after commit, so the next request sees the new
+   * number when it reads the sequence.
+   */
+  private async runLockedTransaction<T>(
+    lockName: string,
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    let locked = false;
+    try {
+      const rows = await queryRunner.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+      if (Number(rows?.[0]?.acquired) !== 1) {
+        throw new Error('Could not lock the document number sequence');
+      }
+      locked = true;
+      const result = await work(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+      throw error;
+    } finally {
+      if (locked) {
+        try {
+          await queryRunner.query('SELECT RELEASE_LOCK(?)', [lockName]);
+        } catch {
+          // The connection is about to be released; MySQL frees the lock with it.
+        }
+      }
+      await queryRunner.release();
+    }
+  }
+
+  /** Reads the next purchase number inside the locking transaction's manager. */
+  private async nextPurchaseNumber(
+    manager: EntityManager,
+    date: Date,
+  ): Promise<string> {
     const day = [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
@@ -307,7 +372,8 @@ export class PurchasesService {
     ].join('');
     const prefix = `PUR-${day}-`;
 
-    const last = await this.purchases
+    const last = await manager
+      .getRepository(PurchaseEntity)
       .createQueryBuilder('purchase')
       .where('purchase.purchase_number LIKE :prefix', { prefix: `${prefix}%` })
       .orderBy('purchase.purchase_number', 'DESC')

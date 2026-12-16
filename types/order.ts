@@ -93,6 +93,8 @@ export interface ServerInvoice {
   grand_total: number
   payment: PaymentDetails
   qr_code_data: string
+  /** True when at least one return invoice points to this sale. */
+  has_returns?: boolean
   /** NULL until this invoice is sent to the ZATCA engine. */
   zatca_status?: 'VERIFIED' | 'FAILED' | null
   zatca_verified_at?: string | null

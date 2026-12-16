@@ -152,12 +152,25 @@ export class InvoicesService {
     }
 
     const contexts = await this.contextByInvoice(headers);
+    const returnedSaleIds = new Set<number>();
+    if (saleIds.length > 0) {
+      const returnHeaders = await this.invoices.find({
+        where: { invoice_type: 'INV-RET', original_invoice_id: In(saleIds) },
+        select: { original_invoice_id: true },
+      });
+      for (const ret of returnHeaders) {
+        if (ret.original_invoice_id !== null) returnedSaleIds.add(ret.original_invoice_id);
+      }
+    }
 
-    return headers.map((header) =>
-      header.invoice_type === 'INV-RET'
-        ? this.toRecord(header, returnLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null)
-        : this.toRecord(header, saleLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null),
-    );
+    return headers.map((header) => {
+      const record =
+        header.invoice_type === 'INV-RET'
+          ? this.toRecord(header, returnLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null)
+          : this.toRecord(header, saleLinesByInvoice.get(header.id) ?? [], contexts.get(header.id) ?? null);
+      record.has_returns = returnedSaleIds.has(header.id);
+      return record;
+    });
   }
 
   /** Company name and branch location per invoice id, via the snapshotted branch. */
@@ -199,13 +212,19 @@ export class InvoicesService {
         where: { invoice_id: id },
         order: { line_number: 'ASC' },
       });
-      return this.toRecord(header, lines, context);
+      const record = this.toRecord(header, lines, context);
+      record.has_returns = false;
+      return record;
     }
     const lines = await this.details.find({
       where: { invoice_id: id },
       order: { line_number: 'ASC' },
     });
-    return this.toRecord(header, lines, context);
+    const record = this.toRecord(header, lines, context);
+    record.has_returns = await this.invoices.exists({
+      where: { invoice_type: 'INV-RET', original_invoice_id: id },
+    });
+    return record;
   }
 
   /**
@@ -311,30 +330,12 @@ export class InvoicesService {
     }
 
     const createdAt = new Date();
-    const invoiceNumber = await this.nextInvoiceNumber(createdAt, branch.id);
 
     // Compute totals once and reuse for both the header and the transaction rows.
     const totals = this.totalsSnapshot(priced);
     const subtotal = totals.subtotal;
     const taxAmount = totals.tax_amount;
     const grandTotal = totals.grand_total;
-
-    const header: Omit<InvoiceEntity, 'id'> = {
-      invoice_number: invoiceNumber,
-      invoice_type: dto.invoice_type,
-      idempotency_key: idempotencyKey,
-      paid_status: dto.paid_status ?? null,
-      original_invoice_id: null,
-      invoice_reference: null,
-      return_reason: null,
-      created_at: createdAt,
-      customer_id: dto.customer_id?.trim() || null,
-      customer_name: dto.customer_name?.trim() || null,
-      ...this.salesSnapshot(salesman, branch, company),
-      ...totals,
-      qr_code_data: this.buildQrPayload(createdAt, priced, company),
-      ...this.emptyZatcaState(),
-    };
 
     const detailRows = this.buildDetailRows(priced.pricedLines);
 
@@ -354,34 +355,57 @@ export class InvoicesService {
 
     // Stock, header and lines commit together: a half-written sale cannot leak.
     try {
-      return await this.dataSource.transaction(async (manager) => {
-        for (const [productId, quantity] of priced.stockNeeded) {
-          await this.catalogService.decreaseStock(productId, quantity, manager);
-        }
-        const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
-        const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
-        await manager.getRepository(InvoiceDetailEntity).insert(rows);
+      return await this.runLockedTransaction(
+        this.invoiceNumberLockName(createdAt, branch.id),
+        async (manager) => {
+          // The number is read while the per-branch/day lock is held, so two
+          // parallel sales can never pick the same invoice number.
+          const invoiceNumber = await this.nextInvoiceNumber(manager, createdAt, branch.id);
+          const header: Omit<InvoiceEntity, 'id'> = {
+            invoice_number: invoiceNumber,
+            invoice_type: dto.invoice_type,
+            idempotency_key: idempotencyKey,
+            paid_status: dto.paid_status ?? null,
+            original_invoice_id: null,
+            invoice_reference: null,
+            return_reason: null,
+            created_at: createdAt,
+            customer_id: dto.customer_id?.trim() || null,
+            customer_name: dto.customer_name?.trim() || null,
+            ...this.salesSnapshot(salesman, branch, company),
+            ...totals,
+            qr_code_data: this.buildQrPayload(createdAt, priced, company),
+            ...this.emptyZatcaState(),
+          };
 
-        // Trigger: write accounting transaction details from account_links. Paid
-        // sales post to cash; due sales post to the customer receivable.
-        const txTotals = {
-          transactionDate: createdAt.toISOString().slice(0, 10),
-          invoiceNumber,
-          subtotal,
-          taxAmount,
-          grandTotal,
-          costPriceTotal,
-        };
-        const txRows = isCreditSale
-          ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
-          : this.buildSalesTransactionRows(linkByChild, txTotals);
-        await manager.getRepository(AccountTransactionDetail).insert(txRows);
+          for (const [productId, quantity] of priced.stockNeeded) {
+            await this.catalogService.decreaseStock(productId, quantity, manager);
+          }
+          const savedHeader = await manager.getRepository(InvoiceEntity).save(header);
+          const rows = detailRows.map((row) => ({ ...row, invoice_id: savedHeader.id }));
+          await manager.getRepository(InvoiceDetailEntity).insert(rows);
 
-        return this.toRecord(savedHeader, rows, {
-          companyName: company.name,
-          branchLocation: branch.location?.trim() || null,
-        });
-      });
+          // Trigger: write accounting transaction details from account_links. Paid
+          // sales post to cash; due sales post to the customer receivable.
+          const txTotals = {
+            transactionDate: createdAt.toISOString().slice(0, 10),
+            invoiceNumber,
+            subtotal,
+            taxAmount,
+            grandTotal,
+            costPriceTotal,
+          };
+          const txRows = isCreditSale
+            ? this.buildCreditSalesTransactionRows(linkByChild, txTotals)
+            : this.buildSalesTransactionRows(linkByChild, txTotals);
+          await manager.getRepository(AccountTransactionDetail).insert(txRows);
+
+          return this.toRecord(savedHeader, rows, {
+            companyName: company.name,
+            branchLocation: branch.location?.trim() || null,
+          });
+        },
+      );
     } catch (error) {
       // Two requests with the same key can pass the check above together. One
       // commits; the other rolls back (stock too) and returns that invoice.
@@ -423,9 +447,11 @@ export class InvoicesService {
     }
 
     const createdAt = new Date();
-    const invoiceNumber = await this.nextInvoiceNumber(createdAt, branch.id, 'RET');
 
-    return this.dataSource.transaction(async (manager) => {
+    return this.runLockedTransaction(
+      this.invoiceNumberLockName(createdAt, branch.id, 'RET'),
+      async (manager) => {
+      const invoiceNumber = await this.nextInvoiceNumber(manager, createdAt, branch.id, 'RET');
       const invoiceRepo = manager.getRepository(InvoiceEntity);
       const original = await invoiceRepo.findOne({
         where: { id: dto.original_invoice_id },
@@ -642,7 +668,8 @@ export class InvoicesService {
         companyName: company.name,
         branchLocation: branch.location?.trim() || null,
       });
-    });
+      },
+    );
   }
 
   /**
@@ -927,6 +954,15 @@ export class InvoicesService {
       }
       if (header.invoice_type !== 'POS' && header.invoice_type !== 'ERP') {
         throw new BadRequestException('Only POS and ERP invoices can be edited');
+      }
+      if (header.zatca_status === 'VERIFIED') {
+        throw new BadRequestException('A ZATCA verified invoice cannot be edited');
+      }
+      const hasReturns = await manager.getRepository(InvoiceEntity).exists({
+        where: { invoice_type: 'INV-RET', original_invoice_id: id },
+      });
+      if (hasReturns) {
+        throw new BadRequestException('An invoice with returns cannot be edited');
       }
 
       const soldBefore = new Map<number, number>();
@@ -1348,20 +1384,75 @@ export class InvoicesService {
     }));
   }
 
-  private async nextInvoiceNumber(
-    date: Date,
-    branchId: number,
-    code: 'INV' | 'RET' = 'INV',
-  ): Promise<string> {
-    const day = [
+  private dayStamp(date: Date): string {
+    return [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
       String(date.getDate()).padStart(2, '0'),
     ].join('');
+  }
+
+  /** MySQL named lock key for one branch/day/code sequence (max 64 chars). */
+  private invoiceNumberLockName(
+    date: Date,
+    branchId: number,
+    code: 'INV' | 'RET' = 'INV',
+  ): string {
+    return `invoice-number:${code}:${branchId}:${this.dayStamp(date)}`;
+  }
+
+  /**
+   * Runs a transaction while holding a MySQL named lock on the same connection.
+   * The lock is released only after commit, so the next request sees the new
+   * number when it reads the sequence.
+   */
+  private async runLockedTransaction<T>(
+    lockName: string,
+    work: (manager: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    let locked = false;
+    try {
+      const rows = await queryRunner.query('SELECT GET_LOCK(?, 10) AS acquired', [lockName]);
+      if (Number(rows?.[0]?.acquired) !== 1) {
+        throw new Error('Could not lock the document number sequence');
+      }
+      locked = true;
+      const result = await work(queryRunner.manager);
+      await queryRunner.commitTransaction();
+      return result;
+    } catch (error) {
+      if (queryRunner.isTransactionActive) {
+        await queryRunner.rollbackTransaction();
+      }
+      throw error;
+    } finally {
+      if (locked) {
+        try {
+          await queryRunner.query('SELECT RELEASE_LOCK(?)', [lockName]);
+        } catch {
+          // The connection is about to be released; MySQL frees the lock with it.
+        }
+      }
+      await queryRunner.release();
+    }
+  }
+
+  /** Reads the next number inside the locking transaction's manager. */
+  private async nextInvoiceNumber(
+    manager: EntityManager,
+    date: Date,
+    branchId: number,
+    code: 'INV' | 'RET' = 'INV',
+  ): Promise<string> {
+    const day = this.dayStamp(date);
     // The sequence restarts for each branch on each day.
     const prefix = `${code}-${day}-B${branchId}-`;
 
-    const last = await this.invoices
+    const last = await manager
+      .getRepository(InvoiceEntity)
       .createQueryBuilder('invoice')
       .where('invoice.invoice_number LIKE :prefix', { prefix: `${prefix}%` })
       .orderBy('invoice.invoice_number', 'DESC')

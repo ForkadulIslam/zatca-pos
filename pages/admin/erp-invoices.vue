@@ -341,7 +341,7 @@
           <span>{{ zatcaBusyId === menuInvoice.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
         </button>
         <button
-          v-if="menuInvoice.zatca_status !== 'VERIFIED'"
+          v-if="menuInvoice.zatca_status !== 'VERIFIED' && !menuInvoice.has_returns"
           type="button"
           role="menuitem"
           @click="runMenuAction('edit')"
@@ -551,7 +551,8 @@ function toggleMenu(invoice: ServerInvoice, event: MouseEvent) {
   }
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const width = 180
-  const count = invoice.zatca_status !== 'VERIFIED' ? 4 : 1
+  const notVerified = invoice.zatca_status !== 'VERIFIED'
+  const count = 1 + (notVerified ? 3 : 0) + (notVerified && !invoice.has_returns ? 1 : 0)
   const height = 12 + count * 34 + (count - 1) * 2
   let left = rect.right - width
   if (left < 8) left = 8
