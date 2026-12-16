@@ -160,3 +160,51 @@ export interface ReturnableInvoice {
   invoice: Invoice;
   lines: ReturnableInvoiceLine[];
 }
+
+/** One date row of the day-wise sales and returns report. */
+export interface DayWiseReportRow {
+  date: string;
+  sales_before_tax: number;
+  sales_tax: number;
+  net_sales: number;
+  returns_before_tax: number;
+  returns_tax: number;
+  net_returns: number;
+  net_tax: number;
+  final_net: number;
+}
+
+export interface DayWiseReportSummary {
+  /** Sales before tax (VAT excluded). */
+  net_sales: number;
+  net_returns: number;
+  net_tax: number;
+  final_net: number;
+}
+
+export interface DayWiseReport {
+  rows: DayWiseReportRow[];
+  summary: DayWiseReportSummary;
+}
+
+/** One invoice shown in the day-wise report details list. */
+export interface DayWiseReportInvoice {
+  id: number;
+  invoice_number: string;
+  invoice_type: InvoiceType;
+  created_at: string;
+  customer_name: string;
+  cashier_id: number;
+  cashier_name_en: string;
+  cashier_name_ar: string;
+  branch_id: number | null;
+  branch_name_en: string;
+  branch_name_ar: string;
+  invoice_reference: string | null;
+  return_reason: string | null;
+  subtotal: number;
+  tax_amount: number;
+  grand_total: number;
+  paid_status: PaidStatus | null;
+  payment_method: PaymentMethod;
+}

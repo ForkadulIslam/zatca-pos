@@ -11,6 +11,10 @@ import type { Branch } from '../branch/branch.entity.js';
 import type { Company } from '../company/company.entity.js';
 import type { CreateInvoiceReturnDto } from './dto/create-invoice-return.dto.js';
 import type { CreateInvoiceDto, UpdateInvoiceDto } from './dto/create-invoice.dto.js';
+import type {
+  DayWiseReportDetailsQuery,
+  DayWiseReportQuery,
+} from './dto/report-query.dto.js';
 import type { Salesman } from '../salesman/salesman.entity.js';
 import { AccountLink } from '../account-links/account-link.entity.js';
 import { AccountTransactionDetail } from '../account-transaction-details/account-transaction-detail.entity.js';
@@ -20,6 +24,9 @@ import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
 import type {
+  DayWiseReport,
+  DayWiseReportInvoice,
+  DayWiseReportRow,
   Invoice,
   InvoiceCompanyDetails,
   InvoiceCustomerDetails,
@@ -122,6 +129,130 @@ export class InvoicesService {
       order: { created_at: 'DESC' },
     });
     return this.hydrateInvoices(headers);
+  }
+
+  /** First moment of the requested local day, or the next day when `end` is true. */
+  private reportDateBoundary(value: string | undefined, end: boolean): Date | null {
+    if (!value) return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + (end ? 1 : 0));
+  }
+
+  /** Base query for report invoices with the date, salesman and branch filters. */
+  private reportInvoiceQuery(query: DayWiseReportQuery, types: string[]) {
+    const qb = this.invoices
+      .createQueryBuilder('invoice')
+      .where('invoice.invoice_type IN (:...types)', { types });
+    const from = this.reportDateBoundary(query.from, false);
+    const to = this.reportDateBoundary(query.to, true);
+    if (from) qb.andWhere('invoice.created_at >= :from', { from });
+    if (to) qb.andWhere('invoice.created_at < :to', { to });
+    if (query.salesman_id) qb.andWhere('invoice.cashier_id = :salesmanId', { salesmanId: query.salesman_id });
+    if (query.branch_id) qb.andWhere('invoice.branch_id = :branchId', { branchId: query.branch_id });
+    return qb;
+  }
+
+  /** Daily totals of sales, returns, tax and net amounts. */
+  async getDayWiseReport(query: DayWiseReportQuery): Promise<DayWiseReport> {
+    const round2 = (value: number) => Math.round(value * 100) / 100;
+    const invoices = await this.reportInvoiceQuery(query, ['POS', 'ERP', 'INV-RET'])
+      .orderBy('invoice.created_at', 'ASC')
+      .getMany();
+
+    const days = new Map<string, {
+      salesBefore: number;
+      salesTax: number;
+      returnsBefore: number;
+      returnsTax: number;
+    }>();
+    for (const invoice of invoices) {
+      const date = invoice.created_at;
+      const key = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-');
+      const day = days.get(key) ?? { salesBefore: 0, salesTax: 0, returnsBefore: 0, returnsTax: 0 };
+      if (invoice.invoice_type === 'INV-RET') {
+        day.returnsBefore += invoice.subtotal;
+        day.returnsTax += invoice.tax_amount;
+      } else {
+        day.salesBefore += invoice.subtotal;
+        day.salesTax += invoice.tax_amount;
+      }
+      days.set(key, day);
+    }
+
+    const rows: DayWiseReportRow[] = [...days.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, day]) => {
+        const salesBefore = round2(day.salesBefore);
+        const salesTax = round2(day.salesTax);
+        const returnsBefore = round2(day.returnsBefore);
+        const returnsTax = round2(day.returnsTax);
+        const netSales = round2(salesBefore + salesTax);
+        const netReturns = round2(returnsBefore + returnsTax);
+        return {
+          date,
+          sales_before_tax: salesBefore,
+          sales_tax: salesTax,
+          net_sales: netSales,
+          returns_before_tax: returnsBefore,
+          returns_tax: returnsTax,
+          net_returns: netReturns,
+          net_tax: round2(salesTax - returnsTax),
+          final_net: round2(netSales - netReturns),
+        };
+      });
+
+    const sum = (pick: (row: DayWiseReportRow) => number) =>
+      round2(rows.reduce((total, row) => total + pick(row), 0));
+
+    return {
+      rows,
+      summary: {
+        // Exclude VAT from the NET SALES card: sum of sales before tax.
+        net_sales: sum((row) => row.sales_before_tax),
+        net_returns: sum((row) => row.net_returns),
+        net_tax: sum((row) => row.net_tax),
+        final_net: sum((row) => row.final_net),
+      },
+    };
+  }
+
+  /** Invoice list behind one report cell or card. */
+  async getDayWiseReportDetails(query: DayWiseReportDetailsQuery): Promise<DayWiseReportInvoice[]> {
+    const types =
+      query.kind === 'returns'
+        ? ['INV-RET']
+        : query.kind === 'sales'
+          ? ['POS', 'ERP']
+          : ['POS', 'ERP', 'INV-RET'];
+    const invoices = await this.reportInvoiceQuery(query, types)
+      .orderBy('invoice.created_at', 'DESC')
+      .getMany();
+    return invoices.map((header) => ({
+      id: header.id,
+      invoice_number: header.invoice_number,
+      invoice_type: header.invoice_type,
+      created_at: header.created_at.toISOString(),
+      customer_name:
+        header.customer_name ?? (header.customer_id ? 'Customer' : WALK_IN_CUSTOMER),
+      cashier_id: header.cashier_id,
+      cashier_name_en: header.cashier_name_en,
+      cashier_name_ar: header.cashier_name_ar,
+      branch_id: header.branch_id,
+      branch_name_en: header.branch_name_en,
+      branch_name_ar: header.branch_name_ar,
+      invoice_reference: header.invoice_reference,
+      return_reason: header.return_reason,
+      subtotal: header.subtotal,
+      tax_amount: header.tax_amount,
+      grand_total: header.grand_total,
+      paid_status: header.paid_status,
+      payment_method: header.payment_method,
+    }));
   }
 
   private async hydrateInvoices(headers: InvoiceEntity[]): Promise<Invoice[]> {

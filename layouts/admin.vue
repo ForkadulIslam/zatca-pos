@@ -61,12 +61,13 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-type NavGroup = 'pos' | 'products' | 'business' | 'invoiceSale'
+type NavGroup = 'pos' | 'products' | 'business' | 'invoiceSale' | 'reports'
 const openGroup = ref<NavGroup | null>(null)
 const posGroupOpen = computed(() => openGroup.value === 'pos')
 const productsGroupOpen = computed(() => openGroup.value === 'products')
 const businessGroupOpen = computed(() => openGroup.value === 'business')
 const invoiceSaleGroupOpen = computed(() => openGroup.value === 'invoiceSale')
+const reportGroupOpen = computed(() => openGroup.value === 'reports')
 
 function toggleGroup(group: NavGroup) {
   openGroup.value = openGroup.value === group ? null : group
@@ -132,6 +133,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/pos-report')) {
     return t('dailyPosReportTitle')
   }
+  if (route.path.startsWith('/admin/day-wise-report')) {
+    return t('dayWiseReportTitle')
+  }
   if (route.path.startsWith('/admin/pos-return-invoices')) {
     return t('posReturnInvoiceListTitle')
   }
@@ -192,6 +196,12 @@ const invoiceSaleItems = computed(() => [
   { to: '/admin/return-invoice', label: t('returnInvoiceMenu'), icon: RotateCcw, path: '/admin/return-invoice' },
   { to: '/admin/return-invoices', label: t('returnInvoiceListMenu'), icon: FileBarChart, path: '/admin/return-invoices' }
 ])
+
+const reportItems = computed(() => [
+  { to: '/admin/day-wise-report', label: t('dayWiseReportMenu'), icon: FileBarChart, path: '/admin/day-wise-report' }
+])
+
+const inReports = computed(() => route.path.startsWith('/admin/day-wise-report'))
 
 const inCatalog = computed(() =>
   route.path.startsWith('/admin/products') ||
@@ -352,6 +362,45 @@ function handleLogout() {
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
                   v-for="item in invoiceSaleItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Reports group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inReports ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('reports')"
+            :aria-expanded="reportGroupOpen"
+          >
+            <FileBarChart class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('reportsMenu') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="reportGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="reportGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in reportItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { idSchema } from '../common/validation.js';
 import {
   createInvoiceReturnSchema,
@@ -10,6 +10,12 @@ import {
   type CreateInvoiceDto,
   type UpdateInvoiceDto,
 } from './dto/create-invoice.dto.js';
+import {
+  dayWiseReportDetailsQuerySchema,
+  dayWiseReportQuerySchema,
+  type DayWiseReportDetailsQuery,
+  type DayWiseReportQuery,
+} from './dto/report-query.dto.js';
 import { InvoicesService } from './invoices.service.js';
 
 @Controller('invoices')
@@ -34,6 +40,18 @@ export class InvoicesController {
   @Get('returns')
   findAllReturns() {
     return this.invoicesService.findReturnInvoices();
+  }
+
+  @Get('day-wise')
+  getDayWiseReport(@Query({ schema: dayWiseReportQuerySchema }) query: DayWiseReportQuery) {
+    return this.invoicesService.getDayWiseReport(query);
+  }
+
+  @Get('day-wise/details')
+  getDayWiseReportDetails(
+    @Query({ schema: dayWiseReportDetailsQuerySchema }) query: DayWiseReportDetailsQuery,
+  ) {
+    return this.invoicesService.getDayWiseReportDetails(query);
   }
 
   @Get(':id/returnable')
