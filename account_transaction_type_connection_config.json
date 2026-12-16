@@ -1,0 +1,70 @@
+{
+   "Case Sales":{
+      "Cash-Debit": "",
+      "Sales-Credit": "",
+      "COS-Debit": "",
+      "Stock-Credit": "",
+      "VAT Payable": ""
+   },
+   "Cash Sales Return":{
+      "Sales-Debit": "",
+      "Cash/Bank": "",
+      "Stock-Debit": "",
+      "COS-Debit": "",
+      "VAT Receivable": ""
+   },
+   "Credit Sales":{
+      "A/R-Debit": "",
+      "Sales-Credit": "",
+      "COS-Debit": "",
+      "Stock-Credit": "",
+      "VAT Payable": ""
+   },
+   "Credit Sales Return":{
+      "A/R-Credit": "",
+      "Sales-Debit": "",
+      "COS-Credit": "",
+      "Stock-Debit": "",
+      "VAT Receivable": ""
+   },
+   "Purchase Credit":{
+      "Stock Debit": "",
+      "A/P Credit": ""
+   },
+   "Purchase Cash":{
+      "Stock-Debit": "",
+      "Cash-Credit": ""
+   },
+   "Credit Purchase Return":{
+      "Stock-Credit": "",
+      "A/P Debit": ""
+   },
+   "Cash Purchase Return":{
+      "Stock-Credit": "",
+      "Cash/Bank": ""
+   },
+   "Damage":{
+      "Damage-Del" : "",
+      "Stock-Credit": ""
+   },
+   "Receipt Voucher":{
+      "Bank-Debit": "",
+      "A/R-Credit": ""
+   },
+   "Payment Voucher":{
+      "A/P-Debit": "",
+      "Bank-Credit": ""
+   },
+   "Supplier Opening":{
+      "Capital Dr": "",
+      "A/P Cr": ""
+   },
+   "Customer Opening":{
+      "A/R-Debit": "",
+      "Capital Cr": ""
+   },
+   "Opening Stock":{
+      "Stock-Debit": "",
+      "Capital Cr": ""
+   }
+}
