@@ -6,7 +6,7 @@ export class AppController {
   health() {
     return {
       status: 'ok',
-      service: 'bakala-pos-api',
+      service: 'advance-pos-api',
       timestamp: new Date().toISOString(),
     };
   }

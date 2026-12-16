@@ -5,7 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
 import { DEFAULT_SALESMAN_PASSWORD } from './../src/salesman/dto/salesman.dto.js';
 
-describe('Bakala POS API (e2e)', () => {
+describe('Advance POS API (e2e)', () => {
   let app: INestApplication<App>;
 
   // Unique per run: company/branch/salesman codes are unique in the database.
@@ -91,7 +91,7 @@ describe('Bakala POS API (e2e)', () => {
   it('reports service health', async () => {
     const response = await request(app.getHttpServer()).get('/api/health').expect(200);
 
-    expect(response.body).toMatchObject({ status: 'ok', service: 'bakala-pos-api' });
+    expect(response.body).toMatchObject({ status: 'ok', service: 'advance-pos-api' });
   });
 
   it('serves the seeded catalog', async () => {

@@ -14,7 +14,7 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      title: 'Bakala POS | نظام نقاط بيع البقالة والسوبرماركت',
+      title: 'Advance POS | نظام نقاط بيع البقالة والسوبرماركت',
       meta: [
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no' },

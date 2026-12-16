@@ -260,7 +260,7 @@ async function handleSubmit() {
 
     <!-- Footer -->
     <footer class="w-full max-w-5xl mx-auto text-center text-[11px] text-slate-500 shrink-0">
-      <span>Bakala POS • Production-Ready SaaS for Saudi Arabia • ZATCA Ready</span>
+      <span>Advance POS • Production-Ready SaaS for Saudi Arabia • ZATCA Ready</span>
     </footer>
   </div>
 </template>

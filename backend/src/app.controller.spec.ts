@@ -15,7 +15,7 @@ describe('AppController', () => {
   it('reports a healthy service', () => {
     expect(appController.health()).toMatchObject({
       status: 'ok',
-      service: 'bakala-pos-api',
+      service: 'advance-pos-api',
     });
   });
 });

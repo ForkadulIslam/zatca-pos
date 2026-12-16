@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Main entry point for Nuxt 3 Bakala POS
+// Main entry point for Nuxt 3 Advance POS
 </script>
 
 <template>

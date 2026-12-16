@@ -1,4 +1,4 @@
-# ZATCA POS Frontend (Bakala POS)
+# ZATCA POS Frontend (Advance POS)
 
 A modern, fast, and responsive Point of Sale (POS) frontend application built with **Nuxt 3**, **Vue 3**, **Tailwind CSS**, and **Pinia**, tailored for retail/bakala operations and integrated with **ZATCA (Fatoora)** electronic invoicing & QR code generation.
 
