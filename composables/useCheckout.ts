@@ -176,6 +176,8 @@ export function useCheckout() {
       // the salesman attribution, cart items, order discount and payment method.
       const body = {
         salesman_id: salesmanId,
+        customer_id: cartStore.customer ? String(cartStore.customer.id) : null,
+        customer_name: cartStore.customer?.name,
         items: cartStore.items.map(item => ({
           product_id: item.product.id,
           unit_id: item.unit_id ?? undefined,
@@ -197,6 +199,7 @@ export function useCheckout() {
         ...requestBody,
         idempotency_key: requestIdFor(JSON.stringify({
           salesman_id: body.salesman_id,
+          customer_id: body.customer_id,
           items: body.items,
           order_discount_amount: body.order_discount_amount,
           payment: { ...body.payment, card_ref: undefined }

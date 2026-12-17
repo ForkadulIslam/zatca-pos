@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import type { Product } from '~/types/product'
 import type { CartItem, CartSummary } from '~/types/cart'
+import type { Customer } from '~/types/customer'
 import type { ServerInvoice } from '~/types/order'
 import { calculateCartTotals, formatVatRates, fromCents, toCents } from '~/utils/money'
 import { cartLineKey, defaultSaleUnit, type SaleUnit } from '~/utils/units'
@@ -10,7 +11,9 @@ export const useCartStore = defineStore('cart', () => {
   const cartDiscount = ref<number>(0) // Overall order discount in SAR
   /** The saved POS invoice being edited, or null for a new sale. */
   const editingInvoice = ref<ServerInvoice | null>(null)
-  const heldCarts = ref<{ id: string; timestamp: string; items: CartItem[]; label: string }[]>([])
+  /** Optional customer attached to this sale. Null means walk-in customer. */
+  const customer = ref<Customer | null>(null)
+  const heldCarts = ref<{ id: string; timestamp: string; items: CartItem[]; label: string; customer: Customer | null }[]>([])
 
   // Summary calculations
   const summary = computed<CartSummary>(() => {
@@ -198,10 +201,15 @@ export const useCartStore = defineStore('cart', () => {
     editingInvoice.value = invoice
   }
 
+  function setCustomer(value: Customer | null) {
+    customer.value = value
+  }
+
   function clearCart() {
     items.value = []
     cartDiscount.value = 0
     editingInvoice.value = null
+    customer.value = null
   }
 
   function holdCart() {
@@ -211,7 +219,8 @@ export const useCartStore = defineStore('cart', () => {
       id,
       timestamp: new Date().toLocaleTimeString(),
       items: JSON.parse(JSON.stringify(items.value)),
-      label: `Order #${id} (${items.value.length} items)`
+      label: `Order #${id} (${items.value.length} items)`,
+      customer: customer.value
     })
     clearCart()
     return true
@@ -222,6 +231,7 @@ export const useCartStore = defineStore('cart', () => {
     if (holdIndex > -1) {
       const held = heldCarts.value[holdIndex]
       items.value = held.items
+      customer.value = held.customer ?? null
       heldCarts.value.splice(holdIndex, 1)
       return true
     }
@@ -232,6 +242,7 @@ export const useCartStore = defineStore('cart', () => {
     items,
     cartDiscount,
     editingInvoice,
+    customer,
     heldCarts,
     summary,
     vatLabel,
@@ -244,6 +255,7 @@ export const useCartStore = defineStore('cart', () => {
     increment,
     decrement,
     removeItem,
+    setCustomer,
     setItemDiscount,
     setOrderDiscount,
     clearCart,

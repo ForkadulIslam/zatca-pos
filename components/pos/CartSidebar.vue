@@ -7,16 +7,19 @@ import {
   PauseCircle,
   RotateCcw,
   ArrowRight,
-  ArrowLeft
+  ArrowLeft,
+  UserRound
 } from 'lucide-vue-next'
 import { useCartStore } from '~/stores/cart'
 import { useLanguage } from '~/composables/useLanguage'
 import { formatQuantity } from '~/utils/units'
 import BarcodeScannerInput from './BarcodeScannerInput.vue'
 import CartTotals from './CartTotals.vue'
+import CustomerSelectModal from './CustomerSelectModal.vue'
 
 const cartStore = useCartStore()
 const { t, isRtl } = useLanguage()
+const isCustomerOpen = ref(false)
 
 const emit = defineEmits<{
   (e: 'open-checkout'): void
@@ -92,6 +95,34 @@ function handleHoldCart() {
           </button>
         </div>
       </div>
+
+      <!-- Optional customer attached to this sale -->
+      <button
+        type="button"
+        @click="isCustomerOpen = true"
+        class="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl border text-start transition-colors"
+        :class="cartStore.customer
+          ? 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/60'
+          : 'bg-white border-slate-200 hover:bg-slate-100'"
+      >
+        <span
+          class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+          :class="cartStore.customer ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'"
+        >
+          <UserRound class="w-4 h-4" />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            {{ t('posCustomer') }}
+          </span>
+          <span class="block text-xs font-bold truncate" :class="cartStore.customer ? 'text-emerald-800' : 'text-slate-700'">
+            {{ cartStore.customer?.name ?? t('walkInCustomer') }}
+          </span>
+        </span>
+        <span class="text-[10px] font-bold text-brand-700 shrink-0">
+          {{ t('changeCustomer') }}
+        </span>
+      </button>
 
       <!-- Recall Held Orders banner if exists -->
       <div
@@ -218,6 +249,11 @@ function handleHoldCart() {
     <CartTotals
       @checkout="emit('open-checkout')"
       @open-discount="emit('open-discount')"
+    />
+
+    <CustomerSelectModal
+      :is-open="isCustomerOpen"
+      @close="isCustomerOpen = false"
     />
   </aside>
 </template>

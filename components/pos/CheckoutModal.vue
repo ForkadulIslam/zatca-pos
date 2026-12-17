@@ -17,6 +17,7 @@ import { useCartStore } from '~/stores/cart'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
 import { toReceiptInvoice, useCheckout } from '~/composables/useCheckout'
+import CustomerSelectModal from './CustomerSelectModal.vue'
 import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
 
 const props = defineProps<{
@@ -45,6 +46,7 @@ const {
 /** Shown briefly after a successful invoice submission. */
 const isSuccess = ref(false)
 const successMessage = ref<string>('')
+const isCustomerOpen = ref(false)
 
 const selectedMethod = ref<PaymentMethod>('cash')
 const cashTendered = ref<string>('')
@@ -421,6 +423,34 @@ onUnmounted(() => {
         <!-- Right Column: Order Summary & Change Calculation (5 cols) -->
         <div class="md:col-span-5 bg-slate-50 p-4 sm:p-6 flex flex-col justify-between space-y-6">
           <div class="space-y-4">
+            <!-- Optional customer (walk-in by default) -->
+            <button
+              type="button"
+              @click="isCustomerOpen = true"
+              class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl border text-start transition-colors"
+              :class="cartStore.customer
+                ? 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/60'
+                : 'bg-white border-slate-200 hover:bg-slate-100'"
+            >
+              <span
+                class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                :class="cartStore.customer ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'"
+              >
+                <UserRound class="w-4 h-4" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {{ t('posCustomer') }}
+                </span>
+                <span class="block text-xs font-bold truncate" :class="cartStore.customer ? 'text-emerald-800' : 'text-slate-700'">
+                  {{ cartStore.customer?.name ?? t('walkInCustomer') }}
+                </span>
+              </span>
+              <span class="text-[10px] font-bold text-brand-700 shrink-0">
+                {{ t('changeCustomer') }}
+              </span>
+            </button>
+
             <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">
               {{ isRtl ? 'ملخص الحساب والضرائب' : 'Order Calculation' }}
             </h3>
@@ -541,5 +571,10 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <CustomerSelectModal
+      :is-open="isCustomerOpen"
+      @close="isCustomerOpen = false"
+    />
   </div>
 </template>

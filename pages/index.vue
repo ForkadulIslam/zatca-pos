@@ -6,6 +6,7 @@ import { useProductStore } from '~/stores/products'
 import { useLanguage } from '~/composables/useLanguage'
 import { useBarcodeScanner } from '~/composables/useBarcodeScanner'
 import type { Invoice, ServerInvoice } from '~/types/order'
+import type { Customer } from '~/types/customer'
 import HeaderNav from '~/components/HeaderNav.vue'
 import ProductGrid from '~/components/pos/ProductGrid.vue'
 import CartSidebar from '~/components/pos/CartSidebar.vue'
@@ -46,6 +47,16 @@ async function loadEditingInvoice() {
   try {
     const invoice = await get<ServerInvoice>(`/invoices/${editId}`)
     cartStore.loadInvoiceForEdit(invoice)
+    if (invoice.customer_id) {
+      try {
+        const customer = await get<Customer>(`/customers/${invoice.customer_id}`)
+        cartStore.setCustomer(customer)
+      } catch {
+        cartStore.setCustomer(null)
+      }
+    } else {
+      cartStore.setCustomer(null)
+    }
     mobileTab.value = 'cart'
   } catch (error) {
     editError.value = apiErrorMessage(error)

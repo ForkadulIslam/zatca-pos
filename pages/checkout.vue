@@ -19,6 +19,7 @@ import { useLanguage } from '~/composables/useLanguage'
 import { toReceiptInvoice, useCheckout } from '~/composables/useCheckout'
 import HeaderNav from '~/components/HeaderNav.vue'
 import ReceiptModal from '~/components/pos/ReceiptModal.vue'
+import CustomerSelectModal from '~/components/pos/CustomerSelectModal.vue'
 import type { PaymentMethod, Invoice, PaymentDetails } from '~/types/order'
 
 const cartStore = useCartStore()
@@ -46,6 +47,7 @@ onMounted(() => {
   }
 })
 
+const isCustomerOpen = ref(false)
 const selectedMethod = ref<PaymentMethod>('cash')
 const cashTendered = ref<string>('')
 const splitCashPart = ref<string>('')
@@ -282,6 +284,33 @@ function handleNewSale() {
           <!-- Right: Summary (5 cols) -->
           <div class="md:col-span-5 bg-slate-50 p-6 flex flex-col justify-between space-y-6">
             <div class="space-y-4">
+              <button
+                type="button"
+                @click="isCustomerOpen = true"
+                class="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl border text-start transition-colors"
+                :class="cartStore.customer
+                  ? 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100/60'
+                  : 'bg-white border-slate-200 hover:bg-slate-100'"
+              >
+                <span
+                  class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                  :class="cartStore.customer ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'"
+                >
+                  <UserRound class="w-4 h-4" />
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {{ t('posCustomer') }}
+                  </span>
+                  <span class="block text-xs font-bold truncate" :class="cartStore.customer ? 'text-emerald-800' : 'text-slate-700'">
+                    {{ cartStore.customer?.name ?? t('walkInCustomer') }}
+                  </span>
+                </span>
+                <span class="text-[10px] font-bold text-brand-700 shrink-0">
+                  {{ t('changeCustomer') }}
+                </span>
+              </button>
+
               <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {{ isRtl ? 'الحساب الإجمالي' : 'Summary' }}
               </h3>
@@ -384,6 +413,11 @@ function handleNewSale() {
       :invoice="completedInvoice"
       @close="handleNewSale"
       @new-sale="handleNewSale"
+    />
+
+    <CustomerSelectModal
+      :is-open="isCustomerOpen"
+      @close="isCustomerOpen = false"
     />
   </div>
 </template>

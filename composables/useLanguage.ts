@@ -120,6 +120,18 @@ const translations = {
     netPayable: 'المبلغ الإجمالي المستحق',
     checkoutBtn: 'الدفع والتحصيل (F9)',
 
+    // Customer selection on POS
+    posCustomer: 'العميل',
+    walkInCustomer: 'عميل نقدي (Walk-in)',
+    walkInCustomerHint: 'بدون ربط عميل',
+    selectCustomerTitle: 'اختيار العميل',
+    selectCustomerSubtitle: 'اختياري. اربط عميلاً موجوداً أو أنشئ عميلاً جديداً.',
+    changeCustomer: 'تغيير',
+    newCustomerBtn: 'إنشاء عميل جديد',
+    attachedCustomer: 'عميل مرتبط',
+    noCustomersFound: 'لا يوجد عملاء مطابقون',
+    clearCustomer: 'استخدام عميل نقدي',
+
     // Checkout Modal
     checkoutTitle: 'إتمام عملية البيع',
     selectPaymentMethod: 'اختر طريقة الدفع',
@@ -578,6 +590,18 @@ const translations = {
     discountTotal: 'Discount',
     netPayable: 'Grand Total',
     checkoutBtn: 'Checkout & Pay (F9)',
+
+    // Customer selection on POS
+    posCustomer: 'Customer',
+    walkInCustomer: 'Walk-in customer',
+    walkInCustomerHint: 'No customer attached',
+    selectCustomerTitle: 'Select Customer',
+    selectCustomerSubtitle: 'Optional. Attach an existing customer or create a new one.',
+    changeCustomer: 'Change',
+    newCustomerBtn: 'Create New Customer',
+    attachedCustomer: 'Customer attached',
+    noCustomersFound: 'No matching customers',
+    clearCustomer: 'Use walk-in customer',
 
     // Checkout Modal
     checkoutTitle: 'Payment & Checkout',
