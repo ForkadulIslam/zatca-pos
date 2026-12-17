@@ -198,6 +198,30 @@ export interface DayWiseReportSummary {
   final_net: number
 }
 
+export interface SalesWithVatReportRow {
+  date: string
+  /** Sales grand total (VAT included). */
+  sales_value: number
+  /** VAT part of the sales value. */
+  sales_vat: number
+  /** Return grand total (VAT included). */
+  return_value: number
+  /** VAT part of the return value. */
+  return_vat: number
+}
+
+export interface SalesWithVatReportSummary {
+  sales_value: number
+  sales_vat: number
+  return_value: number
+  return_vat: number
+}
+
+export interface SalesWithVatReport {
+  rows: SalesWithVatReportRow[]
+  summary: SalesWithVatReportSummary
+}
+
 export interface DayWiseReport {
   rows: DayWiseReportRow[]
   summary: DayWiseReportSummary

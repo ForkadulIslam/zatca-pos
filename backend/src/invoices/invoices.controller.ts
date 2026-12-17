@@ -54,6 +54,11 @@ export class InvoicesController {
     return this.invoicesService.getDayWiseReportDetails(query);
   }
 
+  @Get('sales-with-vat')
+  getSalesWithVatReport(@Query({ schema: dayWiseReportQuerySchema }) query: DayWiseReportQuery) {
+    return this.invoicesService.getSalesWithVatReport(query);
+  }
+
   @Get(':id/returnable')
   findReturnable(@Param('id', { schema: idSchema }) id: number) {
     return this.invoicesService.getReturnableInvoice(id);

@@ -187,6 +187,31 @@ export interface DayWiseReport {
   summary: DayWiseReportSummary;
 }
 
+/** One date row of the sales with VAT report. */
+export interface SalesWithVatReportRow {
+  date: string;
+  /** Sales grand total (VAT included). */
+  sales_value: number;
+  /** VAT part of the sales value. */
+  sales_vat: number;
+  /** Return grand total (VAT included). */
+  return_value: number;
+  /** VAT part of the return value. */
+  return_vat: number;
+}
+
+export interface SalesWithVatReportSummary {
+  sales_value: number;
+  sales_vat: number;
+  return_value: number;
+  return_vat: number;
+}
+
+export interface SalesWithVatReport {
+  rows: SalesWithVatReportRow[];
+  summary: SalesWithVatReportSummary;
+}
+
 /** One invoice shown in the day-wise report details list. */
 export interface DayWiseReportInvoice {
   id: number;

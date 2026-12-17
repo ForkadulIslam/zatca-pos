@@ -136,6 +136,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/day-wise-report')) {
     return t('dayWiseReportTitle')
   }
+  if (route.path.startsWith('/admin/sales-with-vat-report')) {
+    return t('salesVatReportTitle')
+  }
   if (route.path.startsWith('/admin/pos-return-invoices')) {
     return t('posReturnInvoiceListTitle')
   }
@@ -198,10 +201,14 @@ const invoiceSaleItems = computed(() => [
 ])
 
 const reportItems = computed(() => [
-  { to: '/admin/day-wise-report', label: t('dayWiseReportMenu'), icon: FileBarChart, path: '/admin/day-wise-report' }
+  { to: '/admin/day-wise-report', label: t('dayWiseReportMenu'), icon: FileBarChart, path: '/admin/day-wise-report' },
+  { to: '/admin/sales-with-vat-report', label: t('salesVatReportMenu'), icon: FileBarChart, path: '/admin/sales-with-vat-report' }
 ])
 
-const inReports = computed(() => route.path.startsWith('/admin/day-wise-report'))
+const inReports = computed(() =>
+  route.path.startsWith('/admin/day-wise-report') ||
+  route.path.startsWith('/admin/sales-with-vat-report')
+)
 
 const inCatalog = computed(() =>
   route.path.startsWith('/admin/products') ||

@@ -28,6 +28,8 @@ import type {
   DayWiseReportInvoice,
   DayWiseReportRow,
   Invoice,
+  SalesWithVatReport,
+  SalesWithVatReportRow,
   InvoiceCompanyDetails,
   InvoiceCustomerDetails,
   InvoiceLine,
@@ -217,6 +219,61 @@ export class InvoicesService {
         net_returns: sum((row) => row.net_returns),
         net_tax: sum((row) => row.net_tax),
         final_net: sum((row) => row.final_net),
+      },
+    };
+  }
+
+  /** Daily sales and returns with their VAT amounts. Values include VAT. */
+  async getSalesWithVatReport(query: DayWiseReportQuery): Promise<SalesWithVatReport> {
+    const round2 = (value: number) => Math.round(value * 100) / 100;
+    const invoices = await this.reportInvoiceQuery(query, ['POS', 'ERP', 'INV-RET'])
+      .orderBy('invoice.created_at', 'ASC')
+      .getMany();
+
+    const days = new Map<string, {
+      salesValue: number;
+      salesVat: number;
+      returnValue: number;
+      returnVat: number;
+    }>();
+    for (const invoice of invoices) {
+      const date = invoice.created_at;
+      const key = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-');
+      const day = days.get(key) ?? { salesValue: 0, salesVat: 0, returnValue: 0, returnVat: 0 };
+      if (invoice.invoice_type === 'INV-RET') {
+        day.returnValue += invoice.grand_total;
+        day.returnVat += invoice.tax_amount;
+      } else {
+        day.salesValue += invoice.grand_total;
+        day.salesVat += invoice.tax_amount;
+      }
+      days.set(key, day);
+    }
+
+    const rows: SalesWithVatReportRow[] = [...days.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, day]) => ({
+        date,
+        sales_value: round2(day.salesValue),
+        sales_vat: round2(day.salesVat),
+        return_value: round2(day.returnValue),
+        return_vat: round2(day.returnVat),
+      }));
+
+    const sum = (pick: (row: SalesWithVatReportRow) => number) =>
+      round2(rows.reduce((total, row) => total + pick(row), 0));
+
+    return {
+      rows,
+      summary: {
+        sales_value: sum((row) => row.sales_value),
+        sales_vat: sum((row) => row.sales_vat),
+        return_value: sum((row) => row.return_value),
+        return_vat: sum((row) => row.return_vat),
       },
     };
   }
