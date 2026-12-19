@@ -50,6 +50,13 @@ export interface Purchase {
   discount_amount: number;
   grand_total: number;
   items: PurchaseLine[];
+  /** True when at least one purchase return points to this purchase. */
+  has_returns: boolean;
+  /** NULL until this purchase is sent to the ZATCA engine. */
+  zatca_status: 'VERIFIED' | 'FAILED' | null;
+  zatca_verified_at: string | null;
+  zatca_invoice_hash: string | null;
+  zatca_message: string | null;
 }
 
 /** One returned purchase line, kept in the unit that was purchased. */
@@ -93,6 +100,11 @@ export interface PurchaseReturn {
   discount_amount: number;
   grand_total: number;
   items: PurchaseReturnLine[];
+  /** NULL until this return is sent to the ZATCA engine as a credit note. */
+  zatca_status: 'VERIFIED' | 'FAILED' | null;
+  zatca_verified_at: string | null;
+  zatca_invoice_hash: string | null;
+  zatca_message: string | null;
 }
 
 /** Returnable summary line for one purchase (`GET /purchases/:id/returnable`). */

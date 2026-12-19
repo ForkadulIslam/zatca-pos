@@ -111,6 +111,14 @@ async function loadEditingPurchase() {
   submitError.value = ''
   try {
     const purchase = await get<Purchase>(`/purchases/${editId}`)
+    if (purchase.zatca_status === 'VERIFIED') {
+      submitError.value = t('purchaseEditBlockedVerified')
+      return
+    }
+    if (purchase.has_returns) {
+      submitError.value = t('purchaseEditBlockedReturned')
+      return
+    }
     editingPurchaseId.value = purchase.id
     editingPurchaseNumber.value = purchase.purchase_number
     supplierId.value = purchase.supplier_id

@@ -1,5 +1,5 @@
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { Body, Controller, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard, type AuthenticatedRequest } from '../auth/jwt-auth.guard.js';
 import { BranchService } from '../branch/branch.service.js';
 import { idSchema } from '../common/validation.js';
 import { matchBranchSchema, type MatchBranchDto } from './dto/match-branch.dto.js';
@@ -40,5 +40,23 @@ export class ZatcaController {
   @Post('invoices/:id/verify')
   verifyInvoice(@Param('id', { schema: idSchema }) id: number) {
     return this.verificationService.verify(id);
+  }
+
+  /** Sends one stored purchase to the engine, using the user's branch device. */
+  @Post('purchases/:id/verify')
+  verifyPurchase(
+    @Param('id', { schema: idSchema }) id: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.verificationService.verifyPurchase(id, request.user);
+  }
+
+  /** Sends one purchase return to the engine as a credit note. */
+  @Post('purchase-returns/:id/verify')
+  verifyPurchaseReturn(
+    @Param('id', { schema: idSchema }) id: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.verificationService.verifyPurchaseReturn(id, request.user);
   }
 }

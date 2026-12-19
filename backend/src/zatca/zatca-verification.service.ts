@@ -6,6 +6,11 @@ import { InvoiceReturnDetailEntity } from '../invoices/invoice-return-detail.ent
 import { InvoiceEntity } from '../invoices/invoice.entity.js';
 import type { ZatcaVerificationStatus } from '../invoices/invoice.types.js';
 import { BranchService } from '../branch/branch.service.js';
+import type { JwtPayload } from '../auth/auth.types.js';
+import { PurchaseDetailEntity } from '../purchases/purchase-detail.entity.js';
+import { PurchaseReturnDetailEntity } from '../purchases/purchase-return-detail.entity.js';
+import { PurchaseReturnEntity } from '../purchases/purchase-return.entity.js';
+import { PurchaseEntity } from '../purchases/purchase.entity.js';
 import {
   ZatcaService,
   type IssueInvoiceItem,
@@ -14,6 +19,24 @@ import {
 
 export interface ZatcaVerificationResult {
   invoice_id: number;
+  status: ZatcaVerificationStatus;
+  verified_at: string | null;
+  invoice_hash: string | null;
+  qr_code: string | null;
+  message: string | null;
+}
+
+export interface ZatcaPurchaseVerificationResult {
+  purchase_id: number;
+  status: ZatcaVerificationStatus;
+  verified_at: string | null;
+  invoice_hash: string | null;
+  qr_code: string | null;
+  message: string | null;
+}
+
+export interface ZatcaPurchaseReturnVerificationResult {
+  purchase_return_id: number;
   status: ZatcaVerificationStatus;
   verified_at: string | null;
   invoice_hash: string | null;
@@ -48,6 +71,14 @@ export class ZatcaVerificationService {
     private readonly details: Repository<InvoiceDetailEntity>,
     @InjectRepository(InvoiceReturnDetailEntity)
     private readonly returnDetails: Repository<InvoiceReturnDetailEntity>,
+    @InjectRepository(PurchaseEntity)
+    private readonly purchases: Repository<PurchaseEntity>,
+    @InjectRepository(PurchaseDetailEntity)
+    private readonly purchaseDetails: Repository<PurchaseDetailEntity>,
+    @InjectRepository(PurchaseReturnEntity)
+    private readonly purchaseReturns: Repository<PurchaseReturnEntity>,
+    @InjectRepository(PurchaseReturnDetailEntity)
+    private readonly purchaseReturnDetails: Repository<PurchaseReturnDetailEntity>,
     private readonly zatcaService: ZatcaService,
     private readonly branchService: BranchService,
   ) {}
@@ -174,6 +205,220 @@ export class ZatcaVerificationService {
     await this.invoices.save(invoice);
 
     return this.toResult(invoice);
+  }
+
+  /**
+   * Sends one stored purchase to the ZATCA engine. The device comes from the
+   * user's branch, or from the first branch of the company with a device.
+   */
+  async verifyPurchase(
+    purchaseId: number,
+    user: JwtPayload,
+  ): Promise<ZatcaPurchaseVerificationResult> {
+    const purchase = await this.purchases.findOneBy({ id: purchaseId });
+    if (!purchase) {
+      throw new NotFoundException(`Purchase ${purchaseId} was not found`);
+    }
+
+    const { branchName, unitId } = await this.resolvePurchaseDevice(user);
+    if (!unitId) {
+      throw new BadRequestException(
+        branchName
+          ? `Link the ZATCA device for branch ${branchName} first`
+          : 'Link the ZATCA device for a branch first',
+      );
+    }
+
+    if (purchase.zatca_status === 'VERIFIED') {
+      return this.toPurchaseResult(purchase);
+    }
+
+    const rows = await this.purchaseDetails.find({
+      where: { purchase_id: purchaseId },
+      order: { line_number: 'ASC' },
+    });
+    if (rows.length === 0) {
+      throw new BadRequestException('This purchase has no items to send');
+    }
+    const items: IssueInvoiceItem[] = rows.map((row) => {
+      const quantity = row.quantity > 0 ? row.quantity : 1;
+      return {
+        name: row.product_name_en,
+        quantity,
+        // The engine takes the unit price before VAT.
+        price: money(row.net_amount / quantity),
+        vat_percent: row.vat_rate,
+      };
+    });
+
+    const { date, time } = dateAndTime(purchase.created_at);
+    let answer: IssueInvoiceResult;
+    try {
+      answer = await this.zatcaService.issueInvoice({
+        unitId,
+        invoiceNumber: purchase.purchase_number,
+        date,
+        time,
+        items,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (purchase.zatca_status === 'FAILED' && /already been taken/i.test(message)) {
+        purchase.zatca_message = message.slice(0, 500);
+        await this.purchases.save(purchase);
+        return this.toPurchaseResult(purchase);
+      }
+      throw error;
+    }
+
+    const passed = Boolean(answer.invoiceHash && answer.qrCode);
+    const status: ZatcaVerificationStatus = passed ? 'VERIFIED' : 'FAILED';
+    const message = (answer.warning ?? answer.message ?? '').slice(0, 500);
+
+    if (status === 'FAILED') {
+      this.logger.warn(`Purchase ${purchase.purchase_number} has no invoice hash or QR code`);
+    }
+
+    purchase.zatca_status = status;
+    purchase.zatca_unit_id = unitId;
+    purchase.zatca_verified_at = new Date();
+    purchase.zatca_invoice_hash = answer.invoiceHash;
+    purchase.zatca_qr_code = answer.qrCode;
+    purchase.zatca_message = message;
+    await this.purchases.save(purchase);
+
+    return this.toPurchaseResult(purchase);
+  }
+
+  /**
+   * Sends one stored purchase return to the ZATCA engine as a credit note
+   * against the original purchase number.
+   */
+  async verifyPurchaseReturn(
+    returnId: number,
+    user: JwtPayload,
+  ): Promise<ZatcaPurchaseReturnVerificationResult> {
+    const header = await this.purchaseReturns.findOneBy({ id: returnId });
+    if (!header) {
+      throw new NotFoundException(`Purchase return ${returnId} was not found`);
+    }
+
+    const { branchName, unitId } = await this.resolvePurchaseDevice(user);
+    if (!unitId) {
+      throw new BadRequestException(
+        branchName
+          ? `Link the ZATCA device for branch ${branchName} first`
+          : 'Link the ZATCA device for a branch first',
+      );
+    }
+
+    if (header.zatca_status === 'VERIFIED') {
+      return this.toPurchaseReturnResult(header);
+    }
+
+    const rows = await this.purchaseReturnDetails.find({
+      where: { return_id: returnId },
+      order: { line_number: 'ASC' },
+    });
+    if (rows.length === 0) {
+      throw new BadRequestException('This purchase return has no items to send');
+    }
+    const items: IssueInvoiceItem[] = rows.map((row) => {
+      const quantity = row.return_quantity > 0 ? row.return_quantity : 1;
+      return {
+        name: row.product_name_en,
+        quantity,
+        // The engine takes the unit price before VAT.
+        price: money(row.net_amount / quantity),
+        vat_percent: row.vat_rate,
+      };
+    });
+
+    const original = await this.purchases.findOneBy({ id: header.purchase_id });
+    const paymentMethodCode = original?.payment_method === 'cash' ? '10' : '30';
+    const { date, time } = dateAndTime(header.created_at);
+    let answer: IssueInvoiceResult;
+    try {
+      answer = await this.zatcaService.issueCreditNote({
+        unitId,
+        creditNoteNumber: header.return_number,
+        referenceInvoiceNumber: header.purchase_number,
+        reason: header.return_reason?.trim() || 'Purchase return',
+        paymentMethodCode,
+        date,
+        time,
+        items,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (header.zatca_status === 'FAILED' && /already been taken/i.test(message)) {
+        header.zatca_message = message.slice(0, 500);
+        await this.purchaseReturns.save(header);
+        return this.toPurchaseReturnResult(header);
+      }
+      throw error;
+    }
+
+    const passed = Boolean(answer.invoiceHash && answer.qrCode);
+    const status: ZatcaVerificationStatus = passed ? 'VERIFIED' : 'FAILED';
+    const message = (answer.warning ?? answer.message ?? '').slice(0, 500);
+
+    if (status === 'FAILED') {
+      this.logger.warn(`Purchase return ${header.return_number} has no credit note hash or QR code`);
+    }
+
+    header.zatca_status = status;
+    header.zatca_unit_id = unitId;
+    header.zatca_verified_at = new Date();
+    header.zatca_invoice_hash = answer.invoiceHash;
+    header.zatca_qr_code = answer.qrCode;
+    header.zatca_message = message;
+    await this.purchaseReturns.save(header);
+
+    return this.toPurchaseReturnResult(header);
+  }
+
+  /** The device of the user's branch, or the first linked branch of the company. */
+  private async resolvePurchaseDevice(
+    user: JwtPayload,
+  ): Promise<{ branchName: string; unitId: number | null }> {
+    if (user.branch_id) {
+      const branch = await this.branchService.findOneOrFail(user.branch_id);
+      return { branchName: branch.name, unitId: branch.zatca_unit_id };
+    }
+    const branches = await this.branchService.findAll(user.company_id);
+    const linked = branches.find((branch) => branch.zatca_unit_id);
+    return linked
+      ? { branchName: linked.name, unitId: linked.zatca_unit_id }
+      : { branchName: '', unitId: null };
+  }
+
+  private toPurchaseReturnResult(
+    header: PurchaseReturnEntity,
+  ): ZatcaPurchaseReturnVerificationResult {
+    return {
+      purchase_return_id: header.id,
+      status: header.zatca_status ?? 'FAILED',
+      verified_at: header.zatca_verified_at
+        ? header.zatca_verified_at.toISOString()
+        : null,
+      invoice_hash: header.zatca_invoice_hash,
+      qr_code: header.zatca_qr_code,
+      message: header.zatca_message,
+    };
+  }
+
+  private toPurchaseResult(purchase: PurchaseEntity): ZatcaPurchaseVerificationResult {
+    return {
+      purchase_id: purchase.id,
+      status: purchase.zatca_status ?? 'FAILED',
+      verified_at: purchase.zatca_verified_at
+        ? purchase.zatca_verified_at.toISOString()
+        : null,
+      invoice_hash: purchase.zatca_invoice_hash,
+      qr_code: purchase.zatca_qr_code,
+      message: purchase.zatca_message,
+    };
   }
 
   /** The sale number that a credit note must point at. */

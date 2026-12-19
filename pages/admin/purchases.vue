@@ -8,19 +8,33 @@ import {
   Plus,
   SquarePen,
   RotateCcw,
-  FilterX
+  FilterX,
+  ShieldCheck,
+  ShieldAlert,
+  Loader2,
+  Printer,
+  EllipsisVertical
 } from 'lucide-vue-next'
+import PurchasePreviewModal from '~/components/PurchasePreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
+import type { ZatcaPurchaseVerifyResult } from '~/composables/useZatcaVerify'
 import type { Purchase } from '~/types/purchase'
 
 definePageMeta({ layout: 'admin' })
 
 const { t } = useLanguage()
 const { get } = useApi()
+const { verifyPurchase } = useZatcaVerify()
 
 const purchases = ref<Purchase[]>([])
 const isLoading = ref(false)
 const errorMsg = ref('')
+const zatcaError = ref('')
+const zatcaBusyId = ref<number | null>(null)
+const previewPurchase = ref<Purchase | null>(null)
+const isPreviewOpen = ref(false)
+const menuPurchase = ref<Purchase | null>(null)
+const menuStyle = ref<{ top: string; left: string; width: string }>({ top: '0px', left: '0px', width: '180px' })
 
 const filterText = ref('')
 const filterFrom = ref('')
@@ -43,6 +57,15 @@ async function loadPurchases() {
 
 onMounted(() => {
   void loadPurchases()
+  window.addEventListener('keydown', onMenuKeydown)
+  window.addEventListener('resize', closeMenu)
+  window.addEventListener('scroll', closeMenu, true)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onMenuKeydown)
+  window.removeEventListener('resize', closeMenu)
+  window.removeEventListener('scroll', closeMenu, true)
 })
 
 function todayIso(): string {
@@ -148,12 +171,79 @@ function paymentLabel(purchase: Purchase): string {
   return purchase.payment_method === 'bank' ? t('bankTransfer') : t(purchase.payment_method)
 }
 
+function openPreview(purchase: Purchase) {
+  previewPurchase.value = purchase
+  isPreviewOpen.value = true
+}
+
 function editPurchase(purchase: Purchase) {
   navigateTo({ path: '/admin/purchase', query: { edit: String(purchase.id) } })
 }
 
 function returnPurchase(purchase: Purchase) {
   navigateTo({ path: '/admin/purchase-return', query: { purchaseId: String(purchase.id) } })
+}
+
+function closeMenu() {
+  menuPurchase.value = null
+}
+
+function onMenuKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') closeMenu()
+}
+
+/** Opens the row options menu next to the three-dot button. */
+function toggleMenu(purchase: Purchase, event: MouseEvent) {
+  if (menuPurchase.value?.id === purchase.id) {
+    closeMenu()
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  const width = 180
+  const notVerified = purchase.zatca_status !== 'VERIFIED'
+  const canEdit = notVerified && !purchase.has_returns
+  const count = 1 + (notVerified ? 2 : 0) + (canEdit ? 1 : 0)
+  const height = 12 + count * 34 + (count - 1) * 2
+  let left = rect.right - width
+  if (left < 8) left = 8
+  if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8)
+  let top = rect.bottom + 4
+  if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4)
+  menuStyle.value = { top: `${top}px`, left: `${left}px`, width: `${width}px` }
+  menuPurchase.value = purchase
+}
+
+function runMenuAction(action: 'preview' | 'verify' | 'edit' | 'return') {
+  const purchase = menuPurchase.value
+  closeMenu()
+  if (!purchase) return
+  if (action === 'preview') openPreview(purchase)
+  else if (action === 'verify') void verifyOne(purchase)
+  else if (action === 'edit') editPurchase(purchase)
+  else returnPurchase(purchase)
+}
+
+/** Copies the ZATCA answer onto the row, so the badge updates at once. */
+function applyZatca(target: Purchase, result: ZatcaPurchaseVerifyResult) {
+  target.zatca_status = result.status
+  target.zatca_verified_at = result.verified_at
+  target.zatca_invoice_hash = result.invoice_hash
+  target.zatca_message = result.message
+}
+
+/** Sends one purchase to ZATCA. */
+async function verifyOne(purchase: Purchase) {
+  zatcaError.value = ''
+  if (zatcaBusyId.value !== null) return
+  zatcaBusyId.value = purchase.id
+  try {
+    const result = await verifyPurchase(purchase.id)
+    applyZatca(purchase, result)
+  } catch (error) {
+    zatcaError.value = apiErrorMessage(error)
+  } finally {
+    zatcaBusyId.value = null
+  }
 }
 </script>
 
@@ -297,6 +387,14 @@ function returnPurchase(purchase: Purchase) {
       </div>
     </div>
 
+    <div
+      v-if="zatcaError"
+      class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
+    >
+      <ShieldAlert class="w-4 h-4 shrink-0 mt-0.5" />
+      <p class="break-words">{{ zatcaError }}</p>
+    </div>
+
     <!-- Summary cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
       <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
@@ -327,7 +425,7 @@ function returnPurchase(purchase: Purchase) {
     <!-- Table -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
       <div class="hidden lg:block overflow-x-auto">
-        <table class="w-full min-w-[1120px] text-xs">
+        <table class="w-full min-w-[1180px] text-xs">
           <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
             <tr>
               <th class="text-start font-bold px-4 py-3">{{ t('purchaseNumberLabel') }}</th>
@@ -340,6 +438,7 @@ function returnPurchase(purchase: Purchase) {
               <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('grandTotal') }}</th>
+              <th class="text-end font-bold px-4 py-3">ZATCA</th>
               <th class="text-end font-bold px-4 py-3">{{ t('actionsLabel') }}</th>
             </tr>
           </thead>
@@ -375,27 +474,20 @@ function returnPurchase(purchase: Purchase) {
               <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ purchase.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ purchase.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ purchase.grand_total.toFixed(2) }}</td>
-              <td class="px-4 py-3">
-                <div class="flex items-center justify-end gap-1.5">
-                  <button
-                    type="button"
-                    @click="editPurchase(purchase)"
-                    class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5"
-                    :title="t('editBtn')"
-                  >
-                    <SquarePen class="w-3.5 h-3.5" />
-                    <span>{{ t('editBtn') }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    @click="returnPurchase(purchase)"
-                    class="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-50 transition-colors inline-flex items-center gap-1.5"
-                    :title="t('purchaseReturnMenu')"
-                  >
-                    <RotateCcw class="w-3.5 h-3.5" />
-                    <span>{{ t('returnBtn') }}</span>
-                  </button>
-                </div>
+              <td class="px-4 py-3 text-end">
+                <PosPurchaseZatcaBadge :purchase="purchase" />
+              </td>
+              <td class="px-4 py-3 text-end">
+                <button
+                  type="button"
+                  @click.stop="toggleMenu(purchase, $event)"
+                  class="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center justify-center align-middle"
+                  :title="t('actionsLabel')"
+                  aria-haspopup="menu"
+                  :aria-expanded="menuPurchase?.id === purchase.id"
+                >
+                  <EllipsisVertical class="w-4 h-4" />
+                </button>
               </td>
             </tr>
           </tbody>
@@ -430,29 +522,22 @@ function returnPurchase(purchase: Purchase) {
               <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
                 {{ paymentLabel(purchase) }}
               </span>
+              <PosPurchaseZatcaBadge :purchase="purchase" />
             </div>
-            <span v-if="purchase.supplier_invoice_no" class="text-[10px] text-slate-400 font-mono" dir="ltr">
-              {{ purchase.supplier_invoice_no }}
-            </span>
-          </div>
-          <div class="flex items-center gap-1.5 pt-1">
             <button
               type="button"
-              @click="editPurchase(purchase)"
-              class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-bold hover:bg-slate-50 inline-flex items-center gap-1.5"
+              @click.stop="toggleMenu(purchase, $event)"
+              class="h-8 w-8 shrink-0 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center justify-center"
+              :title="t('actionsLabel')"
+              aria-haspopup="menu"
+              :aria-expanded="menuPurchase?.id === purchase.id"
             >
-              <SquarePen class="w-3.5 h-3.5" />
-              <span>{{ t('editBtn') }}</span>
-            </button>
-            <button
-              type="button"
-              @click="returnPurchase(purchase)"
-              class="h-8 px-2.5 rounded-lg border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-50 inline-flex items-center gap-1.5"
-            >
-              <RotateCcw class="w-3.5 h-3.5" />
-              <span>{{ t('returnBtn') }}</span>
+              <EllipsisVertical class="w-4 h-4" />
             </button>
           </div>
+          <span v-if="purchase.supplier_invoice_no" class="block text-[10px] text-slate-400 font-mono" dir="ltr">
+            {{ purchase.supplier_invoice_no }}
+          </span>
         </div>
       </div>
 
@@ -474,5 +559,66 @@ function returnPurchase(purchase: Purchase) {
         </NuxtLink>
       </div>
     </div>
+
+    <!-- Row options menu -->
+    <Teleport to="body">
+      <div v-if="menuPurchase" class="fixed inset-0 z-40" @click="closeMenu"></div>
+      <div
+        v-if="menuPurchase"
+        class="fixed z-50 w-[180px] bg-white rounded-xl border border-slate-200 shadow-lg shadow-slate-900/10 p-1.5 text-xs"
+        :style="menuStyle"
+        role="menu"
+        @click.stop
+      >
+        <button
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('preview')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-700 font-bold hover:bg-slate-50 transition-colors text-start"
+        >
+          <Printer class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('previewBtn') }}</span>
+        </button>
+        <button
+          v-if="menuPurchase.zatca_status !== 'VERIFIED'"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('verify')"
+          :disabled="zatcaBusyId === menuPurchase.id"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-blue-700 font-bold hover:bg-blue-50 disabled:opacity-60 disabled:cursor-wait transition-colors text-start"
+        >
+          <Loader2 v-if="zatcaBusyId === menuPurchase.id" class="w-3.5 h-3.5 shrink-0 animate-spin" />
+          <ShieldCheck v-else class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ zatcaBusyId === menuPurchase.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
+        </button>
+        <button
+          v-if="menuPurchase.zatca_status !== 'VERIFIED' && !menuPurchase.has_returns"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('edit')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-slate-700 font-bold hover:bg-slate-50 transition-colors text-start"
+        >
+          <SquarePen class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('editBtn') }}</span>
+        </button>
+        <button
+          v-if="menuPurchase.zatca_status !== 'VERIFIED'"
+          type="button"
+          role="menuitem"
+          @click="runMenuAction('return')"
+          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-600 font-bold hover:bg-rose-50 transition-colors text-start"
+        >
+          <RotateCcw class="w-3.5 h-3.5 shrink-0" />
+          <span>{{ t('purchaseReturnMenu') }}</span>
+        </button>
+      </div>
+    </Teleport>
+
+    <PurchasePreviewModal
+      :is-open="isPreviewOpen"
+      :purchase="previewPurchase"
+      preview-mode="a4"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>

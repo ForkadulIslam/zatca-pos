@@ -213,6 +213,9 @@ export class PurchasesService {
         throw new NotFoundException(`Purchase ${id} was not found`);
       }
 
+      if (header.zatca_status === 'VERIFIED') {
+        throw new BadRequestException('A ZATCA verified purchase cannot be edited');
+      }
       const hasReturns = await manager.getRepository(PurchaseReturnEntity).exists({
         where: { purchase_id: id },
       });
@@ -410,7 +413,6 @@ export class PurchasesService {
         if (!original) {
           throw new NotFoundException(`Purchase ${dto.original_purchase_id} was not found`);
         }
-
         const originalLines = await manager.getRepository(PurchaseDetailEntity).find({
           where: { purchase_id: original.id },
           order: { line_number: 'ASC' },
@@ -751,6 +753,12 @@ export class PurchasesService {
       discount_amount: header.discount_amount,
       grand_total: header.grand_total,
       items: lines.map((line) => this.toPurchaseReturnLine(line)),
+      zatca_status: header.zatca_status,
+      zatca_verified_at: header.zatca_verified_at
+        ? header.zatca_verified_at.toISOString()
+        : null,
+      zatca_invoice_hash: header.zatca_invoice_hash,
+      zatca_message: header.zatca_message,
     };
   }
 
@@ -794,14 +802,21 @@ export class PurchasesService {
       byPurchase.set(line.purchase_id, list);
     }
 
+    const returnHeaders = await this.purchaseReturns.find({
+      where: { purchase_id: In(headers.map((header) => header.id)) },
+      select: { purchase_id: true },
+    });
+    const returnedIds = new Set(returnHeaders.map((ret) => ret.purchase_id));
+
     return headers.map((header) =>
-      this.toPurchase(header, byPurchase.get(header.id) ?? []),
+      this.toPurchase(header, byPurchase.get(header.id) ?? [], returnedIds.has(header.id)),
     );
   }
 
   private toPurchase(
     header: PurchaseEntity,
     lines: PurchaseDetailEntity[],
+    hasReturns = false,
   ): Purchase {
     return {
       id: header.id,
@@ -820,6 +835,13 @@ export class PurchasesService {
       discount_amount: header.discount_amount,
       grand_total: header.grand_total,
       items: lines.map((line) => this.toLine(line)),
+      has_returns: hasReturns,
+      zatca_status: header.zatca_status,
+      zatca_verified_at: header.zatca_verified_at
+        ? header.zatca_verified_at.toISOString()
+        : null,
+      zatca_invoice_hash: header.zatca_invoice_hash,
+      zatca_message: header.zatca_message,
     };
   }
 

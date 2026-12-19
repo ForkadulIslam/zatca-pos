@@ -76,4 +76,28 @@ export class PurchaseEntity {
 
   @Column({ type: 'decimal', precision: 12, scale: 2, transformer: toNumber })
   grand_total: number;
+
+  /** NULL until this purchase is sent to the ZATCA engine. */
+  @Index()
+  @Column({ type: 'enum', enum: ['VERIFIED', 'FAILED'], nullable: true })
+  zatca_status: 'VERIFIED' | 'FAILED' | null;
+
+  /** Branch `unit_id` that signed this purchase. */
+  @Column({ type: 'int', nullable: true })
+  zatca_unit_id: number | null;
+
+  @Column({ type: 'datetime', precision: 3, nullable: true })
+  zatca_verified_at: Date | null;
+
+  /** Document hash returned by the ZATCA engine. */
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  zatca_invoice_hash: string | null;
+
+  /** Base64 QR code returned by the ZATCA engine. */
+  @Column({ type: 'text', nullable: true })
+  zatca_qr_code: string | null;
+
+  /** Engine message or compliance warning, shown as the reason on failure. */
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  zatca_message: string | null;
 }

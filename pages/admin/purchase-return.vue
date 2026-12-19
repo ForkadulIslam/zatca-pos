@@ -9,6 +9,7 @@ import {
   CheckCircle2
 } from 'lucide-vue-next'
 import { useProductStore } from '~/stores/products'
+import PurchaseReturnPreviewModal from '~/components/PurchaseReturnPreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
 import { fromCents, toCents } from '~/utils/money'
@@ -64,6 +65,8 @@ const returnReason = ref('')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const successMessage = ref('')
+const previewReturn = ref<PurchaseReturn | null>(null)
+const isPreviewOpen = ref(false)
 
 const toMilli = (qty: number): number => Math.round((Number.isFinite(qty) ? qty : 0) * 1000)
 
@@ -259,6 +262,8 @@ async function submitReturn() {
     })
 
     successMessage.value = `${created.return_number} — ${t('originalPurchaseLabel')}: ${created.purchase_number}`
+    previewReturn.value = created
+    isPreviewOpen.value = true
     returnReason.value = ''
     await Promise.all([
       loadPurchases(),
@@ -574,5 +579,12 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <PurchaseReturnPreviewModal
+      :is-open="isPreviewOpen"
+      :purchase-return="previewReturn"
+      preview-mode="a4"
+      @close="isPreviewOpen = false"
+    />
   </div>
 </template>
