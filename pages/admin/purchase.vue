@@ -8,7 +8,9 @@ import {
   Truck,
   PackagePlus,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  ListOrdered,
+  Pencil
 } from 'lucide-vue-next'
 import { useSupplierStore } from '~/stores/suppliers'
 import { useProductStore } from '~/stores/products'
@@ -23,12 +25,20 @@ definePageMeta({ layout: 'admin' })
 const supplierStore = useSupplierStore()
 const productStore = useProductStore()
 const { t } = useLanguage()
-const { post } = useApi()
+const { post, get, put } = useApi()
+const route = useRoute()
+const router = useRouter()
 
 onMounted(async () => {
   if (!supplierStore.isLoaded) await supplierStore.fetchSuppliers()
   if (!productStore.isLoaded) await productStore.fetchCatalog()
+  await loadEditingPurchase()
 })
+
+// ---------- Edit mode ----------
+const editingPurchaseId = ref<number | null>(null)
+const editingPurchaseNumber = ref<string | null>(null)
+const isLoadingPurchase = ref(false)
 
 // ---------- Document ----------
 const supplierId = ref<number | null>(null)
@@ -74,6 +84,76 @@ function emptyRow(): PurchaseRow {
 }
 
 const lines = ref<PurchaseRow[]>([emptyRow()])
+
+function productFromLine(line: Purchase['items'][number]): Product {
+  const fromStore = productStore.products.find(p => p.id === line.product_id)
+  if (fromStore) return fromStore
+  return {
+    id: line.product_id,
+    name_en: line.product_name_en,
+    name_ar: line.product_name_ar,
+    barcode: line.barcode,
+    sku: line.sku,
+    vat_rate: line.vat_rate,
+    stock_quantity: 0,
+    cost_price: line.base_unit_cost,
+    unit: line.unit,
+    base_unit_id: null,
+    units: []
+  } as unknown as Product
+}
+
+async function loadEditingPurchase() {
+  const raw = route.query.edit
+  const editId = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isInteger(editId) || editId <= 0) return
+  isLoadingPurchase.value = true
+  submitError.value = ''
+  try {
+    const purchase = await get<Purchase>(`/purchases/${editId}`)
+    editingPurchaseId.value = purchase.id
+    editingPurchaseNumber.value = purchase.purchase_number
+    supplierId.value = purchase.supplier_id
+    supplierInvoiceNo.value = purchase.supplier_invoice_no ?? ''
+    paidStatus.value = purchase.paid_status
+    paymentMethod.value = purchase.payment_method
+    notes.value = purchase.notes ?? ''
+
+    rowSeq = 0
+    const mapped: PurchaseRow[] = purchase.items.map(line => {
+      const product = productFromLine(line)
+      return {
+        id: ++rowSeq,
+        product,
+        query: product.name_en,
+        showSuggestions: false,
+        unit_id: line.unit_id,
+        quantity: line.quantity,
+        unit_cost: line.unit_cost,
+        discount: line.discount_amount || 0
+      }
+    })
+    lines.value = mapped.length ? mapped : [emptyRow()]
+  } catch (error) {
+    submitError.value = apiErrorMessage(error)
+  } finally {
+    isLoadingPurchase.value = false
+  }
+}
+
+function cancelEdit() {
+  editingPurchaseId.value = null
+  editingPurchaseNumber.value = null
+  submitError.value = ''
+  successMessage.value = ''
+  supplierId.value = null
+  supplierInvoiceNo.value = ''
+  paidStatus.value = 'Paid'
+  paymentMethod.value = 'cash'
+  notes.value = ''
+  lines.value = [emptyRow()]
+  void router.replace({ path: route.path, query: {} })
+}
 
 function addLine() {
   lines.value.unshift(emptyRow())
@@ -197,26 +277,40 @@ async function submitPurchase() {
   }
 
   isSubmitting.value = true
+  const payload = {
+    supplier_id: supplierId.value,
+    supplier_invoice_no: supplierInvoiceNo.value.trim() || null,
+    paid_status: paidStatus.value,
+    payment_method: paymentMethod.value,
+    notes: notes.value.trim() || null,
+    items: filledLines.value.map(l => ({
+      product_id: l.product!.id,
+      unit_id: l.unit_id ?? undefined,
+      quantity: l.quantity,
+      unit_cost: l.unit_cost,
+      discount_amount: l.discount || 0
+    }))
+  }
   try {
-    const result = await post<Purchase>('/purchases', {
-      supplier_id: supplierId.value,
-      supplier_invoice_no: supplierInvoiceNo.value.trim() || null,
-      paid_status: paidStatus.value,
-      payment_method: paymentMethod.value,
-      notes: notes.value.trim() || null,
-      items: filledLines.value.map(l => ({
-        product_id: l.product!.id,
-        unit_id: l.unit_id ?? undefined,
-        quantity: l.quantity,
-        unit_cost: l.unit_cost,
-        discount_amount: l.discount || 0
-      }))
-    })
-    successMessage.value = `${result.purchase_number} — ${t('purchaseSaved')} (+${formatQuantity(stockAdded.value)} ${t('stockQty').toLowerCase()})`
-    lines.value = [emptyRow()]
-    supplierInvoiceNo.value = ''
-    notes.value = ''
-    paidStatus.value = 'Paid'
+    if (editingPurchaseId.value) {
+      const result = await put<Purchase>(`/purchases/${editingPurchaseId.value}`, payload)
+      successMessage.value = `${result.purchase_number} — ${t('purchaseUpdated')}`
+      editingPurchaseId.value = null
+      editingPurchaseNumber.value = null
+      lines.value = [emptyRow()]
+      supplierInvoiceNo.value = ''
+      notes.value = ''
+      paidStatus.value = 'Paid'
+      paymentMethod.value = 'cash'
+      void router.replace({ path: route.path, query: {} })
+    } else {
+      const result = await post<Purchase>('/purchases', payload)
+      successMessage.value = `${result.purchase_number} — ${t('purchaseSaved')} (+${formatQuantity(stockAdded.value)} ${t('stockQty').toLowerCase()})`
+      lines.value = [emptyRow()]
+      supplierInvoiceNo.value = ''
+      notes.value = ''
+      paidStatus.value = 'Paid'
+    }
     await productStore.fetchCatalog()
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -235,11 +329,30 @@ async function submitPurchase() {
           <PackagePlus class="w-5 h-5" />
         </div>
         <div>
-          <h2 class="font-black text-slate-900 text-sm sm:text-base leading-tight">{{ t('newPurchaseTitle') }}</h2>
+          <h2 class="font-black text-slate-900 text-sm sm:text-base leading-tight">
+            {{ editingPurchaseId ? t('editPurchaseTitle') : t('newPurchaseTitle') }}
+          </h2>
           <p class="text-[11px] text-slate-500">{{ t('purchaseHint') }}</p>
         </div>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
+        <NuxtLink
+          to="/admin/purchases"
+          class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5"
+          :title="t('purchaseListTitle')"
+        >
+          <ListOrdered class="w-4 h-4" />
+          <span class="hidden sm:inline">{{ t('purchaseListMenu') }}</span>
+        </NuxtLink>
+        <button
+          v-if="editingPurchaseId"
+          type="button"
+          @click="cancelEdit"
+          :disabled="isSubmitting"
+          class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+        >
+          {{ t('cancel') }}
+        </button>
         <select
           v-model="paidStatus"
           class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
@@ -266,6 +379,13 @@ async function submitPurchase() {
       </div>
     </div>
 
+    <div
+      v-if="editingPurchaseNumber"
+      class="flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold"
+    >
+      <Pencil class="w-4 h-4 shrink-0 mt-0.5" />
+      <span>{{ t('editingPurchase') }} <span class="font-mono" dir="ltr">{{ editingPurchaseNumber }}</span></span>
+    </div>
     <div v-if="submitError" class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
       <X class="w-4 h-4 shrink-0 mt-0.5" />
       <span>{{ submitError }}</span>

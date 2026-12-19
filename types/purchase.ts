@@ -49,6 +49,93 @@ export interface Purchase {
   items: PurchaseLine[]
 }
 
+export interface PurchaseReturnLine {
+  id: number
+  line_number: number
+  original_detail_id: number
+  product_id: number
+  product_name_en: string
+  product_name_ar: string
+  barcode: string
+  sku: string
+  unit_id: number | null
+  unit: string
+  conversion_factor: number
+  quantity: number
+  base_quantity: number
+  unit_cost: number
+  vat_rate: number
+  discount_amount: number
+  net_amount: number
+  tax_amount: number
+  line_total: number
+  return_quantity: number
+  base_return_quantity: number
+}
+
+export interface PurchaseReturn {
+  id: number
+  return_number: string
+  purchase_id: number
+  purchase_number: string
+  supplier_id: number
+  supplier_code: string
+  supplier_name: string
+  supplier_vat_number: string
+  created_at: string
+  return_reason: string | null
+  subtotal: number
+  tax_amount: number
+  discount_amount: number
+  grand_total: number
+  items: PurchaseReturnLine[]
+}
+
+/** One line of a purchase that can still be returned (`GET /purchases/:id/returnable`). */
+export interface ReturnablePurchaseLine {
+  original_detail_id: number
+  line_number: number
+  product_id: number
+  product_name_en: string
+  product_name_ar: string
+  barcode: string
+  sku: string
+  unit_id: number | null
+  unit: string
+  conversion_factor: number
+  allow_fraction: boolean
+  purchased_quantity: number
+  already_returned: number
+  remaining_quantity: number
+  base_remaining_quantity: number
+  unit_cost: number
+  vat_rate: number
+  discount_amount: number
+  net_amount: number
+  tax_amount: number
+  line_total: number
+  already_refunded_net: number
+  already_refunded_tax: number
+  already_refunded_gross: number
+}
+
+export interface ReturnablePurchase {
+  purchase: Purchase
+  lines: ReturnablePurchaseLine[]
+  has_returns: boolean
+}
+
+export interface PurchaseReturnItemInput {
+  original_detail_id: number
+  return_quantity: number
+}
+
+export interface CreatePurchaseReturnInput {
+  original_purchase_id: number
+  return_reason?: string
+  items: PurchaseReturnItemInput[]
+}
+
 export interface PurchaseItemInput {
   product_id: number
   unit_id?: number | null

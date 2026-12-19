@@ -30,7 +30,9 @@ import {
   RotateCcw,
   Scale,
   Boxes,
-  PackagePlus
+  PackagePlus,
+  ShoppingBag,
+  ClipboardList
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -61,11 +63,12 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-type NavGroup = 'pos' | 'products' | 'business' | 'invoiceSale' | 'reports'
+type NavGroup = 'pos' | 'products' | 'business' | 'purchase' | 'invoiceSale' | 'reports'
 const openGroup = ref<NavGroup | null>(null)
 const posGroupOpen = computed(() => openGroup.value === 'pos')
 const productsGroupOpen = computed(() => openGroup.value === 'products')
 const businessGroupOpen = computed(() => openGroup.value === 'business')
+const purchaseGroupOpen = computed(() => openGroup.value === 'purchase')
 const invoiceSaleGroupOpen = computed(() => openGroup.value === 'invoiceSale')
 const reportGroupOpen = computed(() => openGroup.value === 'reports')
 
@@ -103,8 +106,17 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/stock')) {
     return t('stockTab')
   }
+  if (route.path.startsWith('/admin/purchase-returns')) {
+    return t('purchaseReturnListTitle')
+  }
+  if (route.path.startsWith('/admin/purchase-return')) {
+    return t('purchaseReturnTitle')
+  }
+  if (route.path.startsWith('/admin/purchases')) {
+    return t('purchaseListTitle')
+  }
   if (route.path.startsWith('/admin/purchase')) {
-    return t('newPurchaseMenu')
+    return route.query.edit ? t('editPurchaseTitle') : t('newPurchaseMenu')
   }
   if (route.path.startsWith('/admin/company')) {
     return t('companyTab')
@@ -167,8 +179,14 @@ const catalogItems = computed(() => [
   { to: '/admin/units', label: t('unitListMenu'), icon: Scale, view: 'list', target: 'units' },
   { to: '/admin/products', label: t('productListMenu'), icon: ListOrdered, view: 'list', target: 'products' },
   { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' },
-  { to: '/admin/stock', label: t('stockMenu'), icon: Boxes, view: 'list', target: 'stock' },
-  { to: '/admin/purchase', label: t('newPurchaseMenu'), icon: PackagePlus, view: 'list', target: 'purchase' }
+  { to: '/admin/stock', label: t('stockMenu'), icon: Boxes, view: 'list', target: 'stock' }
+])
+
+const purchaseItems = computed(() => [
+  { to: '/admin/purchase', label: t('newPurchaseMenu'), icon: PackagePlus, path: '/admin/purchase' },
+  { to: '/admin/purchases', label: t('purchaseListMenu'), icon: ClipboardList, path: '/admin/purchases' },
+  { to: '/admin/purchase-return', label: t('purchaseReturnMenu'), icon: RotateCcw, path: '/admin/purchase-return' },
+  { to: '/admin/purchase-returns', label: t('purchaseReturnListMenu'), icon: FileBarChart, path: '/admin/purchase-returns' }
 ])
 
 const businessItems = computed(() => [
@@ -214,7 +232,10 @@ const inCatalog = computed(() =>
   route.path.startsWith('/admin/products') ||
   route.path.startsWith('/admin/categories') ||
   route.path.startsWith('/admin/units') ||
-  route.path.startsWith('/admin/stock') ||
+  route.path.startsWith('/admin/stock')
+)
+
+const inPurchase = computed(() =>
   route.path.startsWith('/admin/purchase')
 )
 
@@ -408,6 +429,45 @@ function handleLogout() {
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
                   v-for="item in reportItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Purchase group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inPurchase ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('purchase')"
+            :aria-expanded="purchaseGroupOpen"
+          >
+            <ShoppingBag class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('purchaseMenu') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="purchaseGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="purchaseGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in purchaseItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
