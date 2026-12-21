@@ -148,6 +148,7 @@ const translations = {
     // Totals
     subtotalExclTax: 'المجموع قبل الضريبة',
     vatRate: 'ضريبة القيمة المضافة',
+    vatAmount: 'مبلغ الضريبة',
     vatIncluded: 'شامل ضريبة القيمة المضافة',
     discountTotal: 'إجمالي الخصم',
     netPayable: 'المبلغ الإجمالي المستحق',
@@ -182,13 +183,13 @@ const translations = {
     cardPart: 'مبلغ البطاقة',
 
     // Receipt
-    receiptTitle: 'فاتورة ضريبية مبسطة',
-    receiptSubtitle: 'Simplified Tax Invoice',
+    receiptTitle: 'فاتورة ضريبية',
+    receiptSubtitle: 'Tax Invoice',
     invoiceNo: 'رقم الفاتورة',
     date: 'التاريخ والوقت',
     vatNumber: 'الرقم الضريبي',
     seller: 'المؤسسة / البقالة',
-    zatcaComplianceNotice: 'فاتورة ضريبية مبسطة صادرة طبقاً لتعليمات هيئة الزكاة والضريبة والجمارك',
+    zatcaComplianceNotice: 'فاتورة ضريبية صادرة طبقاً لتعليمات هيئة الزكاة والضريبة والجمارك',
     zatcaCreditNoteNotice: 'إشعار دائن صادر طبقاً لتعليمات هيئة الزكاة والضريبة والجمارك',
     printReceipt: 'طباعة الفاتورة (Enter)',
     newSale: 'فاتورة جديدة (Esc)',
@@ -664,6 +665,7 @@ const translations = {
     // Totals
     subtotalExclTax: 'Subtotal (Excl. VAT)',
     vatRate: 'VAT',
+    vatAmount: 'VAT Amount',
     vatIncluded: 'VAT included',
     discountTotal: 'Discount',
     netPayable: 'Grand Total',
@@ -698,13 +700,13 @@ const translations = {
     cardPart: 'Card Amount',
 
     // Receipt
-    receiptTitle: 'Simplified Tax Invoice',
-    receiptSubtitle: 'فاتورة ضريبية مبسطة',
+    receiptTitle: 'Tax Invoice',
+    receiptSubtitle: 'فاتورة ضريبية',
     invoiceNo: 'Invoice No',
     date: 'Date & Time',
     vatNumber: 'VAT Number',
     seller: 'Store Name',
-    zatcaComplianceNotice: 'Simplified Tax Invoice generated per ZATCA KSA regulations',
+    zatcaComplianceNotice: 'Tax Invoice generated per ZATCA KSA regulations',
     zatcaCreditNoteNotice: 'Credit Note generated per ZATCA KSA regulations',
     printReceipt: 'Print Receipt (Enter)',
     newSale: 'New Order (Esc)',

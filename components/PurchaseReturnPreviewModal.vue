@@ -341,7 +341,7 @@ function triggerPrint() {
             <!-- Credit note summary -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-4">
               <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">{{ t('creditNoteTitle') }}</p>
+                <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">Returned Purchase Invoice</p>
                 <p class="text-[11px] font-semibold text-slate-500">{{ t('creditNoteSubtitle') }}</p>
                 <dl class="text-[11px] space-y-0.5 pt-1.5">
                   <div class="flex justify-between gap-2">
@@ -418,7 +418,7 @@ function triggerPrint() {
                     <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">
                       {{ line.discount > 0 ? `-${money(line.discount)}` : '—' }}
                     </td>
-                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ vatLabel(line.vatRate) }}</td>
+                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ money(line.tax) }}</td>
                     <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap">{{ money(line.gross) }}</td>
                   </tr>
                   <tr v-if="lines.length === 0">

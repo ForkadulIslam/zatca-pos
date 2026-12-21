@@ -357,7 +357,7 @@ function triggerPrint() {
                     <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">
                       {{ line.discount > 0 ? `-${money(line.discount)}` : '—' }}
                     </td>
-                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ vatLabel(line.vatRate) }}</td>
+                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ money(line.tax) }}</td>
                     <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap">{{ money(line.gross) }}</td>
                   </tr>
                   <tr v-if="lines.length === 0">

@@ -250,10 +250,6 @@ function money(value: number): string {
   return value.toFixed(2)
 }
 
-function formatRate(rate: number): string {
-  return `${Number((rate * 100).toFixed(2))}%`
-}
-
 function formatDateTime(value: string): string {
   const date = new Date(value)
   return `${date.toLocaleDateString()} ${date.toLocaleTimeString()}`
@@ -565,7 +561,7 @@ function triggerPrint() {
                     <th class="px-2 py-2 text-center font-bold hidden sm:table-cell">{{ t('unit') }}</th>
                     <th class="px-2 py-2 text-end font-bold">{{ t('unitPriceLabel') }}</th>
                     <th v-if="hasLineDiscount" class="px-2 py-2 text-end font-bold">{{ t('discount') }}</th>
-                    <th v-if="showVat" class="px-2 py-2 text-center font-bold">{{ t('vatRate') }}</th>
+                    <th v-if="showVat" class="px-2 py-2 text-end font-bold">{{ t('vatAmount') }}</th>
                     <th class="px-2 py-2 text-end font-bold">{{ t('total') }}</th>
                   </tr>
                 </thead>
@@ -584,7 +580,7 @@ function triggerPrint() {
                     <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">
                       {{ line.discount > 0 ? `-${money(displayDiscount(line))}` : '—' }}
                     </td>
-                    <td v-if="showVat" class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ formatRate(line.vatRate) }}</td>
+                    <td v-if="showVat" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">{{ money(line.tax) }}</td>
                     <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap">{{ money(displayLineTotal(line)) }}</td>
                   </tr>
                   <tr v-if="lines.length === 0">

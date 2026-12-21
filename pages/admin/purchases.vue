@@ -9,28 +9,21 @@ import {
   SquarePen,
   RotateCcw,
   FilterX,
-  ShieldCheck,
-  ShieldAlert,
-  Loader2,
   Printer,
   EllipsisVertical
 } from 'lucide-vue-next'
 import PurchasePreviewModal from '~/components/PurchasePreviewModal.vue'
 import { useLanguage } from '~/composables/useLanguage'
-import type { ZatcaPurchaseVerifyResult } from '~/composables/useZatcaVerify'
 import type { Purchase } from '~/types/purchase'
 
 definePageMeta({ layout: 'admin' })
 
 const { t } = useLanguage()
 const { get } = useApi()
-const { verifyPurchase } = useZatcaVerify()
 
 const purchases = ref<Purchase[]>([])
 const isLoading = ref(false)
 const errorMsg = ref('')
-const zatcaError = ref('')
-const zatcaBusyId = ref<number | null>(null)
 const previewPurchase = ref<Purchase | null>(null)
 const isPreviewOpen = ref(false)
 const menuPurchase = ref<Purchase | null>(null)
@@ -200,9 +193,8 @@ function toggleMenu(purchase: Purchase, event: MouseEvent) {
   }
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   const width = 180
-  const notVerified = purchase.zatca_status !== 'VERIFIED'
-  const canEdit = notVerified && !purchase.has_returns
-  const count = 1 + (notVerified ? 2 : 0) + (canEdit ? 1 : 0)
+  const canEdit = !purchase.has_returns
+  const count = 2 + (canEdit ? 1 : 0)
   const height = 12 + count * 34 + (count - 1) * 2
   let left = rect.right - width
   if (left < 8) left = 8
@@ -213,37 +205,13 @@ function toggleMenu(purchase: Purchase, event: MouseEvent) {
   menuPurchase.value = purchase
 }
 
-function runMenuAction(action: 'preview' | 'verify' | 'edit' | 'return') {
+function runMenuAction(action: 'preview' | 'edit' | 'return') {
   const purchase = menuPurchase.value
   closeMenu()
   if (!purchase) return
   if (action === 'preview') openPreview(purchase)
-  else if (action === 'verify') void verifyOne(purchase)
   else if (action === 'edit') editPurchase(purchase)
   else returnPurchase(purchase)
-}
-
-/** Copies the ZATCA answer onto the row, so the badge updates at once. */
-function applyZatca(target: Purchase, result: ZatcaPurchaseVerifyResult) {
-  target.zatca_status = result.status
-  target.zatca_verified_at = result.verified_at
-  target.zatca_invoice_hash = result.invoice_hash
-  target.zatca_message = result.message
-}
-
-/** Sends one purchase to ZATCA. */
-async function verifyOne(purchase: Purchase) {
-  zatcaError.value = ''
-  if (zatcaBusyId.value !== null) return
-  zatcaBusyId.value = purchase.id
-  try {
-    const result = await verifyPurchase(purchase.id)
-    applyZatca(purchase, result)
-  } catch (error) {
-    zatcaError.value = apiErrorMessage(error)
-  } finally {
-    zatcaBusyId.value = null
-  }
 }
 </script>
 
@@ -387,14 +355,6 @@ async function verifyOne(purchase: Purchase) {
       </div>
     </div>
 
-    <div
-      v-if="zatcaError"
-      class="flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold"
-    >
-      <ShieldAlert class="w-4 h-4 shrink-0 mt-0.5" />
-      <p class="break-words">{{ zatcaError }}</p>
-    </div>
-
     <!-- Summary cards -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
       <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3">
@@ -438,7 +398,6 @@ async function verifyOne(purchase: Purchase) {
               <th class="text-end font-bold px-4 py-3">{{ t('vatRate') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('discountTotal') }}</th>
               <th class="text-end font-bold px-4 py-3">{{ t('grandTotal') }}</th>
-              <th class="text-end font-bold px-4 py-3">ZATCA</th>
               <th class="text-end font-bold px-4 py-3">{{ t('actionsLabel') }}</th>
             </tr>
           </thead>
@@ -474,9 +433,6 @@ async function verifyOne(purchase: Purchase) {
               <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ purchase.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ purchase.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ purchase.grand_total.toFixed(2) }}</td>
-              <td class="px-4 py-3 text-end">
-                <PosPurchaseZatcaBadge :purchase="purchase" />
-              </td>
               <td class="px-4 py-3 text-end">
                 <button
                   type="button"
@@ -522,7 +478,6 @@ async function verifyOne(purchase: Purchase) {
               <span class="inline-flex px-2 py-1 rounded-lg bg-slate-100 text-slate-600">
                 {{ paymentLabel(purchase) }}
               </span>
-              <PosPurchaseZatcaBadge :purchase="purchase" />
             </div>
             <button
               type="button"
@@ -580,19 +535,7 @@ async function verifyOne(purchase: Purchase) {
           <span>{{ t('previewBtn') }}</span>
         </button>
         <button
-          v-if="menuPurchase.zatca_status !== 'VERIFIED'"
-          type="button"
-          role="menuitem"
-          @click="runMenuAction('verify')"
-          :disabled="zatcaBusyId === menuPurchase.id"
-          class="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-blue-700 font-bold hover:bg-blue-50 disabled:opacity-60 disabled:cursor-wait transition-colors text-start"
-        >
-          <Loader2 v-if="zatcaBusyId === menuPurchase.id" class="w-3.5 h-3.5 shrink-0 animate-spin" />
-          <ShieldCheck v-else class="w-3.5 h-3.5 shrink-0" />
-          <span>{{ zatcaBusyId === menuPurchase.id ? t('zatcaVerifying') : t('zatcaVerify') }}</span>
-        </button>
-        <button
-          v-if="menuPurchase.zatca_status !== 'VERIFIED' && !menuPurchase.has_returns"
+          v-if="!menuPurchase.has_returns"
           type="button"
           role="menuitem"
           @click="runMenuAction('edit')"
@@ -602,7 +545,6 @@ async function verifyOne(purchase: Purchase) {
           <span>{{ t('editBtn') }}</span>
         </button>
         <button
-          v-if="menuPurchase.zatca_status !== 'VERIFIED'"
           type="button"
           role="menuitem"
           @click="runMenuAction('return')"
