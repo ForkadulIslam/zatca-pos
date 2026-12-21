@@ -32,7 +32,8 @@ import {
   Boxes,
   PackagePlus,
   ShoppingBag,
-  ClipboardList
+  ClipboardList,
+  LayoutDashboard
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -63,12 +64,15 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
-type NavGroup = 'pos' | 'products' | 'business' | 'purchase' | 'invoiceSale' | 'reports'
+type NavGroup = 'pos' | 'products' | 'business' | 'purchase' | 'accountPayable' | 'accountReceivable' | 'generalLedger' | 'invoiceSale' | 'reports'
 const openGroup = ref<NavGroup | null>(null)
 const posGroupOpen = computed(() => openGroup.value === 'pos')
 const productsGroupOpen = computed(() => openGroup.value === 'products')
 const businessGroupOpen = computed(() => openGroup.value === 'business')
 const purchaseGroupOpen = computed(() => openGroup.value === 'purchase')
+const accountPayableGroupOpen = computed(() => openGroup.value === 'accountPayable')
+const accountReceivableGroupOpen = computed(() => openGroup.value === 'accountReceivable')
+const generalLedgerGroupOpen = computed(() => openGroup.value === 'generalLedger')
 const invoiceSaleGroupOpen = computed(() => openGroup.value === 'invoiceSale')
 const reportGroupOpen = computed(() => openGroup.value === 'reports')
 
@@ -94,6 +98,9 @@ watch(() => route.fullPath, () => {
 })
 
 const pageTitle = computed(() => {
+  if (route.path.startsWith('/admin/dashboard')) {
+    return t('dashboard')
+  }
   if (route.path.startsWith('/admin/products')) {
     return route.query.new === '1' ? t('addProduct') : t('productsTab')
   }
@@ -173,12 +180,12 @@ const pageTitle = computed(() => {
 })
 
 const catalogItems = computed(() => [
+  { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' },
+  { to: '/admin/products', label: t('productListMenu'), icon: ListOrdered, view: 'list', target: 'products' },
   { to: '/admin/categories?new=1', label: t('addCategoryMenu'), icon: FolderPlus, view: 'new', target: 'categories' },
   { to: '/admin/categories', label: t('categoryListMenu'), icon: LayoutList, view: 'list', target: 'categories' },
   { to: '/admin/units?new=1', label: t('addUnitMenu'), icon: PlusCircle, view: 'new', target: 'units' },
   { to: '/admin/units', label: t('unitListMenu'), icon: Scale, view: 'list', target: 'units' },
-  { to: '/admin/products', label: t('productListMenu'), icon: ListOrdered, view: 'list', target: 'products' },
-  { to: '/admin/products?new=1', label: t('addProductMenu'), icon: PlusCircle, view: 'new', target: 'products' },
   { to: '/admin/stock', label: t('stockMenu'), icon: Boxes, view: 'list', target: 'stock' }
 ])
 
@@ -195,13 +202,22 @@ const businessItems = computed(() => [
   { to: '/admin/branches?new=1', label: t('addBranchMenu'), icon: PlusCircle, view: 'new', target: 'branches' },
   { to: '/admin/salesmen', label: t('salesmanListMenu'), icon: LayoutList, view: 'list', target: 'salesmen' },
   { to: '/admin/salesmen?new=1', label: t('addSalesmanMenu'), icon: PlusCircle, view: 'new', target: 'salesmen' },
-  { to: '/admin/customers', label: t('customersTab'), icon: Users, view: 'list', target: 'customers' },
-  { to: '/admin/customers?new=1', label: t('addCustomerMenu'), icon: PlusCircle, view: 'new', target: 'customers' },
-  { to: '/admin/suppliers', label: t('supplierListMenu'), icon: Truck, view: 'list', target: 'suppliers' },
-  { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' },
+])
+
+const generalLedgerItems = computed(() => [
   { to: '/admin/accounts', label: t('accountListMenu'), icon: BookOpen, view: 'list', target: 'accounts' },
   { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' },
   { to: '/admin/account-link', label: t('accountLinkMenu'), icon: Link2, view: 'list', target: 'account-link' }
+])
+
+const accountPayableItems = computed(() => [
+  { to: '/admin/suppliers', label: t('supplierListMenu'), icon: Truck, view: 'list', target: 'suppliers' },
+  { to: '/admin/suppliers?new=1', label: t('addSupplierMenu'), icon: PlusCircle, view: 'new', target: 'suppliers' }
+])
+
+const accountReceivableItems = computed(() => [
+  { to: '/admin/customers', label: t('customersTab'), icon: Users, view: 'list', target: 'customers' },
+  { to: '/admin/customers?new=1', label: t('addCustomerMenu'), icon: PlusCircle, view: 'new', target: 'customers' }
 ])
 
 const posItems = computed(() => [
@@ -239,14 +255,23 @@ const inPurchase = computed(() =>
   route.path.startsWith('/admin/purchase')
 )
 
+const inAccountPayable = computed(() =>
+  route.path.startsWith('/admin/suppliers')
+)
+
+const inAccountReceivable = computed(() =>
+  route.path.startsWith('/admin/customers')
+)
+
+const inGeneralLedger = computed(() =>
+  route.path.startsWith('/admin/accounts') ||
+  route.path.startsWith('/admin/account-link')
+)
+
 const inBusiness = computed(() =>
   route.path.startsWith('/admin/company') ||
   route.path.startsWith('/admin/branches') ||
   route.path.startsWith('/admin/salesmen') ||
-  route.path.startsWith('/admin/customers') ||
-  route.path.startsWith('/admin/suppliers') ||
-  route.path.startsWith('/admin/accounts') ||
-  route.path.startsWith('/admin/account-link') ||
   route.path.startsWith('/admin/zatca')
 )
 
@@ -324,37 +349,48 @@ function handleLogout() {
           {{ t('catalog') }}
         </p>
 
-        <!-- POS group -->
+        <!-- Dashboard menu -->
+        <div class="pt-1">
+          <NuxtLink
+            to="/admin/dashboard"
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="route.path.startsWith('/admin/dashboard')
+              ? 'text-white bg-white/10'
+              : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+          >
+            <LayoutDashboard class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span>{{ t('dashboard') }}</span>
+          </NuxtLink>
+        </div>
+
+        <!-- Business setup group (company, branches, salesmen) -->
         <div class="pt-1">
           <button
             class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
-            :class="inPos ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="toggleGroup('pos')"
-            :aria-expanded="posGroupOpen"
+            :class="inBusiness ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('business')"
+            :aria-expanded="businessGroupOpen"
           >
-            <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
-            <span class="flex-1 text-start">{{ t('navPos') }}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
-              {{ t('online') }}
-            </span>
+            <Building2 class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('business') }}</span>
             <ChevronDown
               class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-              :class="posGroupOpen ? 'rotate-180' : ''"
+              :class="businessGroupOpen ? 'rotate-180' : ''"
             />
           </button>
 
           <div
             class="grid transition-all duration-200 ease-in-out"
-            :class="posGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+            :class="businessGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
           >
             <div class="overflow-hidden">
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
-                  v-for="item in posItems"
+                  v-for="item in businessItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
-                  :class="route.path === item.path
+                  :class="isNavActive(item)
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
                     : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
                 >
@@ -405,34 +441,77 @@ function handleLogout() {
           </div>
         </div>
 
-        <!-- Reports group -->
+        <!-- POS group -->
         <div class="pt-1">
           <button
             class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
-            :class="inReports ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="toggleGroup('reports')"
-            :aria-expanded="reportGroupOpen"
+            :class="inPos ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('pos')"
+            :aria-expanded="posGroupOpen"
           >
-            <FileBarChart class="w-4 h-4 shrink-0 text-emerald-400" />
-            <span class="flex-1 text-start">{{ t('reportsMenu') }}</span>
+            <ShoppingCart class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('navPos') }}</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/25 font-bold">
+              {{ t('online') }}
+            </span>
             <ChevronDown
               class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-              :class="reportGroupOpen ? 'rotate-180' : ''"
+              :class="posGroupOpen ? 'rotate-180' : ''"
             />
           </button>
 
           <div
             class="grid transition-all duration-200 ease-in-out"
-            :class="reportGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+            :class="posGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
           >
             <div class="overflow-hidden">
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
-                  v-for="item in reportItems"
+                  v-for="item in posItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
                   :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- Products group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inCatalog ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('products')"
+            :aria-expanded="productsGroupOpen"
+          >
+            <Package class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('productsTab') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="productsGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="productsGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in catalogItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="isNavActive(item)
                     ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
                     : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
                 >
@@ -483,30 +562,30 @@ function handleLogout() {
           </div>
         </div>
 
-        <!-- Products group -->
+        <!-- Account Payable group -->
         <div class="pt-1">
           <button
             class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
-            :class="inCatalog ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="toggleGroup('products')"
-            :aria-expanded="productsGroupOpen"
+            :class="inAccountPayable ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('accountPayable')"
+            :aria-expanded="accountPayableGroupOpen"
           >
-            <Package class="w-4 h-4 shrink-0 text-emerald-400" />
-            <span class="flex-1 text-start">{{ t('productsTab') }}</span>
+            <Truck class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('accountPayableMenu') }}</span>
             <ChevronDown
               class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-              :class="productsGroupOpen ? 'rotate-180' : ''"
+              :class="accountPayableGroupOpen ? 'rotate-180' : ''"
             />
           </button>
 
           <div
             class="grid transition-all duration-200 ease-in-out"
-            :class="productsGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+            :class="accountPayableGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
           >
             <div class="overflow-hidden">
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
-                  v-for="item in catalogItems"
+                  v-for="item in accountPayableItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
@@ -522,30 +601,30 @@ function handleLogout() {
           </div>
         </div>
 
-        <!-- Business setup group (company, branches, salesmen) -->
+        <!-- Account Receivable group -->
         <div class="pt-1">
           <button
             class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
-            :class="inBusiness ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
-            @click="toggleGroup('business')"
-            :aria-expanded="businessGroupOpen"
+            :class="inAccountReceivable ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('accountReceivable')"
+            :aria-expanded="accountReceivableGroupOpen"
           >
-            <Building2 class="w-4 h-4 shrink-0 text-emerald-400" />
-            <span class="flex-1 text-start">{{ t('business') }}</span>
+            <Users class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('accountReceivableMenu') }}</span>
             <ChevronDown
               class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-              :class="businessGroupOpen ? 'rotate-180' : ''"
+              :class="accountReceivableGroupOpen ? 'rotate-180' : ''"
             />
           </button>
 
           <div
             class="grid transition-all duration-200 ease-in-out"
-            :class="businessGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+            :class="accountReceivableGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
           >
             <div class="overflow-hidden">
               <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
                 <NuxtLink
-                  v-for="item in businessItems"
+                  v-for="item in accountReceivableItems"
                   :key="item.to"
                   :to="item.to"
                   class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
@@ -560,6 +639,87 @@ function handleLogout() {
             </div>
           </div>
         </div>
+
+        <!-- General Ledger group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inGeneralLedger ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('generalLedger')"
+            :aria-expanded="generalLedgerGroupOpen"
+          >
+            <BookOpen class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('generalLedgerMenu') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="generalLedgerGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="generalLedgerGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in generalLedgerItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="isNavActive(item)
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        
+
+        <!-- Reports group -->
+        <div class="pt-1">
+          <button
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
+            :class="inReports ? 'text-white bg-white/10' : 'text-slate-300 hover:bg-white/10 hover:text-white'"
+            @click="toggleGroup('reports')"
+            :aria-expanded="reportGroupOpen"
+          >
+            <FileBarChart class="w-4 h-4 shrink-0 text-emerald-400" />
+            <span class="flex-1 text-start">{{ t('reportsMenu') }}</span>
+            <ChevronDown
+              class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
+              :class="reportGroupOpen ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div
+            class="grid transition-all duration-200 ease-in-out"
+            :class="reportGroupOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'"
+          >
+            <div class="overflow-hidden">
+              <div class="space-y-1 ms-4 ps-3 border-s border-white/10">
+                <NuxtLink
+                  v-for="item in reportItems"
+                  :key="item.to"
+                  :to="item.to"
+                  class="flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border"
+                  :class="route.path === item.path
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/25'
+                    : 'text-slate-400 border-transparent hover:bg-white/5 hover:text-slate-100'"
+                >
+                  <component :is="item.icon" class="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ item.label }}</span>
+                </NuxtLink>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </nav>
 
       <!-- Footer -->
