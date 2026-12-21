@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'admin' })
 
-await navigateTo('/admin/products', { replace: true })
+await navigateTo('/admin/dashboard', { replace: true })
 </script>
 
 <template>

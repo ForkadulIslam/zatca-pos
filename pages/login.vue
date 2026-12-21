@@ -55,7 +55,7 @@ async function handleSubmit() {
         code,
         password: salesmanForm.password
       })
-      await navigateTo('/', { replace: true })
+      await navigateTo('/admin/dashboard', { replace: true })
     } catch (error) {
       errorMessage.value = apiErrorMessage(error)
     }
@@ -72,7 +72,7 @@ async function handleSubmit() {
       login_id: loginId,
       password: companyForm.password
     })
-    await navigateTo('/admin/products', { replace: true })
+    await navigateTo('/admin/dashboard', { replace: true })
   } catch (error) {
     errorMessage.value = apiErrorMessage(error)
   }
@@ -260,7 +260,7 @@ async function handleSubmit() {
 
     <!-- Footer -->
     <footer class="w-full max-w-5xl mx-auto text-center text-[11px] text-slate-500 shrink-0">
-      <span>Advance POS • Production-Ready SaaS for Saudi Arabia • ZATCA Ready</span>
+      <span>Advance ERP • Production-Ready SaaS for Saudi Arabia • ZATCA Ready</span>
     </footer>
   </div>
 </template>

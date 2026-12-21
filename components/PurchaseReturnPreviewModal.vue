@@ -143,7 +143,7 @@ async function renderQr(ret: PurchaseReturn) {
   const token = ++qrToken
   qrDataUrl.value = ''
   try {
-    const seller = company.value?.name || 'Advance POS'
+    const seller = company.value?.name || 'Advance ERP'
     const data = [
       `Seller: ${seller}`,
       `VAT: ${company.value?.vat_number || ''}`,
@@ -288,7 +288,7 @@ function triggerPrint() {
             <!-- Company header -->
             <div class="border-b-2 border-slate-900 pb-4 space-y-1">
               <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
-                {{ company?.name || 'Advance POS' }}
+                {{ company?.name || 'Advance ERP' }}
               </h1>
               <p v-if="companyAddress" class="text-xs text-slate-500 break-words">{{ companyAddress }}</p>
               <p class="text-xs text-slate-600 break-words">
@@ -473,7 +473,7 @@ function triggerPrint() {
             <!-- Store header -->
             <div class="text-center border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
               <h2 class="font-black text-lg tracking-tight text-slate-900 font-sans break-words">
-                {{ company?.name || 'Advance POS' }}
+                {{ company?.name || 'Advance ERP' }}
               </h2>
               <div class="mt-1 text-[10px] text-slate-600 font-sans space-y-0.5 print:text-black">
                 <p v-if="company?.crn">

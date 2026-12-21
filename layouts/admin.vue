@@ -64,6 +64,7 @@ onUnmounted(() => {
 const isMobile = ref(false)
 const sidebarOpen = ref(false)
 const collapsed = ref(false)
+const showSupport = ref(false)
 type NavGroup = 'pos' | 'products' | 'business' | 'purchase' | 'accountPayable' | 'accountReceivable' | 'generalLedger' | 'invoiceSale' | 'reports'
 const openGroup = ref<NavGroup | null>(null)
 const posGroupOpen = computed(() => openGroup.value === 'pos')
@@ -441,7 +442,7 @@ function handleLogout() {
           </div>
         </div>
 
-        <!-- POS group -->
+        <!-- POS group: hidden for ClientNaifSetup - uncomment this block to show the POS menu again
         <div class="pt-1">
           <button
             class="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-bold transition-colors"
@@ -482,7 +483,7 @@ function handleLogout() {
             </div>
           </div>
         </div>
-
+        -->
 
         <!-- Products group -->
         <div class="pt-1">
@@ -724,6 +725,7 @@ function handleLogout() {
 
       <!-- Footer -->
       <div class="shrink-0 p-2.5 border-t border-white/10 space-y-2">
+        <!-- Back to POS: hidden for ClientNaifSetup - uncomment this block to show it again
         <NuxtLink
           to="/"
           class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/25 transition-colors"
@@ -731,6 +733,7 @@ function handleLogout() {
           <component :is="isRtl ? ArrowRight : ArrowLeft" class="w-4 h-4 shrink-0" />
           <span>{{ t('backToPos') }}</span>
         </NuxtLink>
+        -->
 
         <NuxtLink
           to="/change-password"
@@ -806,6 +809,68 @@ function handleLogout() {
       <main class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:p-5">
         <slot />
       </main>
+
+      <!-- Copyright footer -->
+      <footer class="shrink-0 border-t border-slate-200 bg-white px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-center sm:justify-between gap-x-2 gap-y-1 text-[11px] text-slate-500 print:hidden">
+        <span>
+          All rights reserved by
+          <a
+            href="https://makssoft.net"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-semibold text-slate-700 hover:text-emerald-600 transition-colors"
+          >makssoft.net</a>
+        </span>
+        <span>
+          Develop by
+          <button
+            type="button"
+            class="font-semibold text-emerald-600 hover:text-emerald-700 underline decoration-dotted underline-offset-2 cursor-pointer"
+            @click="showSupport = true"
+          >Fuad</button>
+        </span>
+      </footer>
+    </div>
+
+    <!-- Technical support modal -->
+    <div
+      v-if="showSupport"
+      class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4"
+      @click.self="showSupport = false"
+    >
+      <div class="w-full max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-200 p-5">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-black text-slate-900">Technical Support</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">Developed by Fuad</p>
+          </div>
+          <button
+            type="button"
+            class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            aria-label="Close"
+            @click="showSupport = false"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="mt-4 space-y-2.5">
+          <a
+            href="tel:0557946880"
+            class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 transition-colors"
+          >
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-14 shrink-0">Phone</span>
+            <span class="text-xs font-bold text-slate-800" dir="ltr">055 794 6880</span>
+          </a>
+          <a
+            href="mailto:forkadulislam@gmail.com"
+            class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 transition-colors"
+          >
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 w-14 shrink-0">Email</span>
+            <span class="text-xs font-bold text-slate-800 break-all">forkadulislam@gmail.com</span>
+          </a>
+        </div>
+      </div>
     </div>
   </div>
 </template>

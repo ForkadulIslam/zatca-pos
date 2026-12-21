@@ -259,7 +259,7 @@ async function handleSubmit() {
 
     <!-- Footer -->
     <footer class="w-full max-w-3xl mx-auto text-center text-[11px] text-slate-500 pb-4 shrink-0">
-      <span>{{ currentLang === 'ar' ? 'Advance POS • نظام سحابي جاهز للسعودية • متوافق مع زاتكا' : 'Advance POS • Production-Ready SaaS for Saudi Arabia • ZATCA Ready' }}</span>
+      <span>{{ currentLang === 'ar' ? 'Advance ERP • نظام سحابي جاهز للسعودية • متوافق مع زاتكا' : 'Advance ERP • Production-Ready SaaS for Saudi Arabia • ZATCA Ready' }}</span>
     </footer>
   </div>
 </template>

@@ -3,7 +3,7 @@ export type Locale = 'ar' | 'en'
 const translations = {
   ar: {
     // App & Header
-    appName: 'Advance POS',
+    appName: 'Advance ERP',
     appSubtitle: 'نظام نقاط البيع السحابي',
     register: 'نقطة بيع #01',
     branch: 'فرع الرياض - السليمانية',
@@ -520,7 +520,7 @@ const translations = {
   },
   en: {
     // App & Header
-    appName: 'Advance POS',
+    appName: 'Advance ERP',
     appSubtitle: 'SaaS Cloud POS System',
     register: 'Register #01',
     branch: 'Riyadh Branch - Sulaimaniyah',

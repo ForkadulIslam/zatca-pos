@@ -9,7 +9,7 @@ export default defineNuxtRouteMiddleware((to) => {
 
   if (to.path === '/login') {
     if (authStore.isAuthenticated) {
-      return navigateTo(authStore.isCompany ? '/admin/products' : '/', { replace: true })
+      return navigateTo('/admin/dashboard', { replace: true })
     }
     return
   }
