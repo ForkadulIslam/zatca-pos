@@ -201,8 +201,8 @@ const businessItems = computed(() => [
   { to: '/admin/company', label: t('companyMenu'), icon: Building2, view: 'list', target: 'company' },
   { to: '/admin/branches', label: t('branchListMenu'), icon: LayoutList, view: 'list', target: 'branches' },
   { to: '/admin/branches?new=1', label: t('addBranchMenu'), icon: PlusCircle, view: 'new', target: 'branches' },
-  { to: '/admin/salesmen', label: t('salesmanListMenu'), icon: LayoutList, view: 'list', target: 'salesmen' },
-  { to: '/admin/salesmen?new=1', label: t('addSalesmanMenu'), icon: PlusCircle, view: 'new', target: 'salesmen' },
+  //{ to: '/admin/salesmen', label: t('salesmanListMenu'), icon: LayoutList, view: 'list', target: 'salesmen' },
+  //{ to: '/admin/salesmen?new=1', label: t('addSalesmanMenu'), icon: PlusCircle, view: 'new', target: 'salesmen' },
 ])
 
 const generalLedgerItems = computed(() => [

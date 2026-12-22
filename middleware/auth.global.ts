@@ -17,4 +17,14 @@ export default defineNuxtRouteMiddleware((to) => {
   if (!authStore.isAuthenticated) {
     return navigateTo('/login', { replace: true })
   }
+
+  // The POS screen is hidden: never let a signed-in user land on it.
+  if (to.path === '/') {
+    return navigateTo('/admin/dashboard', { replace: true })
+  }
+
+  // Fallback: a signed-in user who opens an unknown link goes to the dashboard.
+  if (to.matched.length === 0) {
+    return navigateTo('/admin/dashboard', { replace: true })
+  }
 })
