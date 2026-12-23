@@ -1,5 +1,5 @@
 {
-   "Case Sales":{
+   "Cash Sales":{
       "Cash-Debit": "",
       "Sales-Credit": "",
       "COS-Debit": "",
@@ -10,8 +10,8 @@
       "Sales-Debit": "",
       "Cash/Bank": "",
       "Stock-Debit": "",
-      "COS-Debit": "",
-      "VAT Receivable": ""
+      "COS-Credit": "",
+      "VAT Payable": ""
    },
    "Credit Sales":{
       "A/R-Debit": "",
@@ -25,23 +25,27 @@
       "Sales-Debit": "",
       "COS-Credit": "",
       "Stock-Debit": "",
-      "VAT Receivable": ""
+      "VAT Payable": ""
    },
    "Purchase Credit":{
       "Stock Debit": "",
-      "A/P Credit": ""
+      "A/P Credit": "",
+      "VAT Receivable":""
    },
    "Purchase Cash":{
       "Stock-Debit": "",
-      "Cash-Credit": ""
+      "Cash-Credit": "",
+      "VAT Receivable":""
    },
    "Credit Purchase Return":{
       "Stock-Credit": "",
-      "A/P Debit": ""
+      "A/P Debit": "",
+      "VAT Receivable":""
    },
    "Cash Purchase Return":{
       "Stock-Credit": "",
-      "Cash/Bank": ""
+      "Cash/Bank": "",
+      "VAT Receivable":""
    },
    "Damage":{
       "Damage-Del" : "",
