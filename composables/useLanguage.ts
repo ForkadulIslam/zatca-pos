@@ -520,9 +520,8 @@ const translations = {
 
     // Receipt Voucher
     receiptVoucherTab: 'سند قبض',
-    receiptVoucherMenu: 'سند قبض جديد',
+    receiptVoucherMenu: 'سند قبض',
     voucherDateLabel: 'التاريخ',
-    selectBranch: 'اختر الفرع',
     receivedAmountLabel: 'المبلغ المستلم',
     dueAmountLabel: 'المبلغ المستحق',
     descriptionLabel: 'الوصف',
@@ -1050,9 +1049,8 @@ const translations = {
 
     // Receipt Voucher
     receiptVoucherTab: 'Receipt Voucher',
-    receiptVoucherMenu: 'New Receipt Voucher',
+    receiptVoucherMenu: 'Receipt Voucher',
     voucherDateLabel: 'Date',
-    selectBranch: 'Select branch',
     receivedAmountLabel: 'Received amount',
     dueAmountLabel: 'Due amount',
     descriptionLabel: 'Description',
