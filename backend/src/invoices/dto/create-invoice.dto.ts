@@ -5,6 +5,8 @@ export const invoiceItemSchema = z.object({
   product_id: idSchema,
   unit_id: idSchema.optional(),
   quantity: z.number().positive().max(10_000),
+  /** Sale price of one unit. Omitted = use the catalog price. */
+  unit_price: z.number().min(0).max(9_999_999).optional(),
   discount_amount: z.number().min(0).default(0),
 });
 
