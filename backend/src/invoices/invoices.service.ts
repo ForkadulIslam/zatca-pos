@@ -1346,7 +1346,7 @@ export class InvoicesService {
         const unitId = selectedUnit?.unit_id ?? product.base_unit_id ?? null;
         const unitCode = selectedUnit?.unit?.code ?? product.unit;
         const conversionFactor = selectedUnit?.conversion_factor ?? 1;
-        const unitPrice = selectedUnit?.sale_price ?? product.price;
+        const unitPrice = item.unit_price ?? selectedUnit?.sale_price ?? product.price;
         const unitCost = selectedUnit?.cost_price ?? product.cost_price ?? 0;
         const baseQuantity = fromMilli(Math.round(item.quantity * conversionFactor * 1000));
 

@@ -66,9 +66,9 @@ async function loadEditingInvoice() {
     rowSeq = 0
     const mapped = invoice.items.map(line => {
       const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
-      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, discount: line.discount_amount || 0 }
+      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
     })
-    lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }]
+    lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
     orderDiscount.value = 0
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -135,14 +135,15 @@ interface InvoiceLineRow {
   showSuggestions: boolean
   unit_id: number | null
   quantity: number
+  unit_price: number | null
   discount: number
 }
 
 let rowSeq = 0
-const lines = ref<InvoiceLineRow[]>([{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }])
+const lines = ref<InvoiceLineRow[]>([{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }])
 
 function addLine() {
-  lines.value.unshift({ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 })
+  lines.value.unshift({ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 })
 }
 
 function removeLine(id: number) {
@@ -168,7 +169,9 @@ function selectProduct(row: InvoiceLineRow, product: Product) {
   row.product = product
   row.query = product.name_en
   row.showSuggestions = false
-  row.unit_id = defaultSaleUnit(product).unit_id
+  const unit = defaultSaleUnit(product)
+  row.unit_id = unit.unit_id
+  row.unit_price = unit.sale_price
   if (row.quantity <= 0) row.quantity = 1
   const idx = lines.value.findIndex(l => l.id === row.id)
   if (idx > 0) {
@@ -197,10 +200,16 @@ function lineUnit(row: InvoiceLineRow): SaleUnit | null {
   return findSaleUnit(row.product, row.unit_id)
 }
 
+function onSaleUnitChange(row: InvoiceLineRow) {
+  const unit = lineUnit(row)
+  if (unit) row.unit_price = unit.sale_price
+}
+
 function lineGross(row: InvoiceLineRow): number {
   const unit = lineUnit(row)
   if (!row.product || !unit) return 0
-  return Math.max(0, unit.sale_price * row.quantity - (row.discount || 0))
+  const price = row.unit_price ?? unit.sale_price
+  return Math.max(0, price * row.quantity - (row.discount || 0))
 }
 
 function lineVat(row: InvoiceLineRow): number {
@@ -216,7 +225,7 @@ const cartLines = computed(() =>
   lines.value
     .filter(l => l.product)
     .map(l => ({
-      unit_price: lineUnit(l)?.sale_price ?? l.product!.price,
+      unit_price: l.unit_price ?? lineUnit(l)?.sale_price ?? l.product!.price,
       quantity: l.quantity,
       discount_amount: l.discount || 0,
       vat_rate: l.product!.vat_rate ?? 0.15
@@ -289,6 +298,7 @@ async function submitInvoice() {
         product_id: l.product!.id,
         unit_id: l.unit_id ?? undefined,
         quantity: l.quantity,
+        unit_price: l.unit_price ?? undefined,
         discount_amount: l.discount || 0
       })),
       order_discount_amount: orderDiscount.value || 0,
@@ -306,7 +316,7 @@ async function submitInvoice() {
     previewInvoice.value = result
     isPreviewOpen.value = true
     // reset
-    lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, discount: 0 }]
+    lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
     orderDiscount.value = 0
     clearCustomer()
     editingInvoiceId.value = null
@@ -482,6 +492,7 @@ async function submitInvoice() {
               <select
                 v-if="row.product"
                 v-model="row.unit_id"
+                @change="onSaleUnitChange(row)"
                 class="w-full h-10 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:outline-none focus:border-blue-500"
               >
                 <option v-for="unit in saleUnits(row.product)" :key="unit.unit_id ?? 'base'" :value="unit.unit_id">
@@ -495,7 +506,15 @@ async function submitInvoice() {
           <div class="grid grid-cols-3 gap-2 text-[11px]">
             <div>
               <p class="text-slate-500">{{ t('price') }}</p>
-              <p class="font-mono font-bold text-slate-700">{{ lineUnit(row) ? lineUnit(row)!.sale_price.toFixed(2) : '0.00' }}</p>
+              <input
+                v-model.number="row.unit_price"
+                type="number"
+                min="0"
+                step="0.01"
+                dir="ltr"
+                :disabled="!row.product"
+                class="w-full h-8 px-2 text-end bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-700 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+              />
             </div>
             <div>
               <p class="text-slate-500">Gross</p>
@@ -550,6 +569,7 @@ async function submitInvoice() {
                 <select
                   v-if="row.product"
                   v-model="row.unit_id"
+                  @change="onSaleUnitChange(row)"
                   class="w-24 h-9 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold focus:outline-none focus:border-blue-500"
                 >
                   <option v-for="unit in saleUnits(row.product)" :key="unit.unit_id ?? 'base'" :value="unit.unit_id">
@@ -558,9 +578,17 @@ async function submitInvoice() {
                 </select>
                 <span v-else class="text-slate-300">—</span>
               </td>
-              <td class="px-3 py-2 text-end font-mono text-slate-700">
-                {{ lineUnit(row) ? lineUnit(row)!.sale_price.toFixed(2) : '0.00' }}
-                <span class="text-[10px] text-slate-400 font-sans">{{ lineUnit(row)?.unit_code }}</span>
+              <td class="px-3 py-2 text-end">
+                <input
+                  v-model.number="row.unit_price"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  dir="ltr"
+                  :disabled="!row.product"
+                  class="w-24 h-9 px-2 text-end bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono text-slate-700 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                />
+                <span class="block text-[10px] text-slate-400 font-sans">{{ lineUnit(row)?.unit_code }}</span>
               </td>
               <td class="px-3 py-2 text-end font-mono font-bold text-slate-900">
                 {{ lineGross(row).toFixed(2) }}
