@@ -516,7 +516,20 @@ const translations = {
     paid: 'مدفوعة',
     due: 'مستحقة',
     addRow: 'إضافة سطر',
-    invoiceLineItems: 'بنود الفاتورة'
+    invoiceLineItems: 'بنود الفاتورة',
+
+    // Receipt Voucher
+    receiptVoucherTab: 'سند قبض',
+    receiptVoucherMenu: 'سند قبض جديد',
+    voucherDateLabel: 'التاريخ',
+    selectBranch: 'اختر الفرع',
+    receivedAmountLabel: 'المبلغ المستلم',
+    dueAmountLabel: 'المبلغ المستحق',
+    descriptionLabel: 'الوصف',
+    debitAccountLabel: 'الحساب المدين',
+    creditAccountLabel: 'الحساب الدائن',
+    searchAccountPlaceholder: 'ابحث عن الحساب بالوالد أو الفرع أو الرمز...',
+    receiptVoucherSaved: 'تم حفظ سند القبض'
   },
   en: {
     // App & Header
@@ -1033,7 +1046,20 @@ const translations = {
     paid: 'Paid',
     due: 'Due',
     addRow: 'Add Row',
-    invoiceLineItems: 'Invoice Line Items'
+    invoiceLineItems: 'Invoice Line Items',
+
+    // Receipt Voucher
+    receiptVoucherTab: 'Receipt Voucher',
+    receiptVoucherMenu: 'New Receipt Voucher',
+    voucherDateLabel: 'Date',
+    selectBranch: 'Select branch',
+    receivedAmountLabel: 'Received amount',
+    dueAmountLabel: 'Due amount',
+    descriptionLabel: 'Description',
+    debitAccountLabel: 'Debit account',
+    creditAccountLabel: 'Credit account',
+    searchAccountPlaceholder: 'Search account by parent, child, or code...',
+    receiptVoucherSaved: 'Receipt voucher saved'
   }
 }
 
