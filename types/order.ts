@@ -136,6 +136,32 @@ export interface ServerInvoice {
   zatca_message?: string | null
 }
 
+/** Quotation exactly as the backend returns it from `/api/quotations`. */
+export interface ServerQuotation {
+  id: number
+  quotation_number: string
+  created_at: string
+  paid_status?: PaidStatus | null
+  customer_id: string | null
+  customer_name: string
+  company_details?: CompanyDetails | null
+  customer_details?: CustomerDetails | null
+  cashier_id: number
+  cashier_name_en: string
+  cashier_name_ar: string
+  company_name: string | null
+  branch_name_en: string
+  branch_name_ar: string
+  branch_location: string | null
+  vat_number: string
+  items: ServerInvoiceLine[]
+  subtotal: number
+  tax_amount: number
+  discount_amount: number
+  grand_total: number
+  payment: PaymentDetails
+}
+
 /** A unit the customer can send goods back in (pieces, cartons, ...). */
 export interface ReturnUnitOption {
   unit_id: number
