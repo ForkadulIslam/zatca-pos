@@ -33,7 +33,8 @@ import {
   PackagePlus,
   ShoppingBag,
   ClipboardList,
-  LayoutDashboard
+  LayoutDashboard,
+  FileText
 } from 'lucide-vue-next'
 import { useAuthStore } from '~/stores/auth'
 import { useLanguage } from '~/composables/useLanguage'
@@ -168,6 +169,12 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/pos-return-invoice')) {
     return t('posReturnInvoiceMenu')
   }
+  if (route.path.startsWith('/admin/quotations')) {
+    return t('quotationListTitle') || 'Quotations'
+  }
+  if (route.path.startsWith('/admin/quotation')) {
+    return t('quotationTab')
+  }
   if (route.path.startsWith('/admin/erp-invoices')) {
     return t('erpInvoiceListTitle') || 'ERP Invoices'
   }
@@ -235,6 +242,8 @@ const posItems = computed(() => [
 const invoiceSaleItems = computed(() => [
   { to: '/admin/erp-invoice', label: t('erpInvoiceMenu'), icon: Receipt, path: '/admin/erp-invoice' },
   { to: '/admin/erp-invoices', label: t('erpInvoiceListMenu') || 'ERP Invoices', icon: FileBarChart, path: '/admin/erp-invoices' },
+  { to: '/admin/quotation', label: t('quotationMenu'), icon: FileText, path: '/admin/quotation' },
+  { to: '/admin/quotations', label: t('quotationListMenu'), icon: FileBarChart, path: '/admin/quotations' },
   { to: '/admin/return-invoice', label: t('returnInvoiceMenu'), icon: RotateCcw, path: '/admin/return-invoice' },
   { to: '/admin/return-invoices', label: t('returnInvoiceListMenu'), icon: FileBarChart, path: '/admin/return-invoices' }
 ])
@@ -287,7 +296,9 @@ const inPos = computed(() =>
 )
 
 const inInvoiceSale = computed(() =>
-  route.path.startsWith('/admin/erp-invoice') || route.path.startsWith('/admin/return-invoice')
+  route.path.startsWith('/admin/erp-invoice') ||
+  route.path.startsWith('/admin/return-invoice') ||
+  route.path.startsWith('/admin/quotation')
 )
 
 
