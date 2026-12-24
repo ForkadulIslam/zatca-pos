@@ -11,6 +11,7 @@ import { CustomerModule } from './customer/customer.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { PurchasesModule } from './purchases/purchases.module.js';
+import { QuotationsModule } from './quotations/quotations.module.js';
 import { ReceiptVouchersModule } from './receipt-vouchers/receipt-vouchers.module.js';
 import { SalesmanModule } from './salesman/salesman.module.js';
 import { SupplierModule } from './supplier/supplier.module.js';
@@ -26,6 +27,7 @@ import { ZatcaModule } from './zatca/zatca.module.js';
     CatalogModule,
     InvoicesModule,
     PurchasesModule,
+    QuotationsModule,
     ReceiptVouchersModule,
     CompanyModule,
     BranchModule,
