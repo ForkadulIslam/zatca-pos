@@ -193,17 +193,27 @@
               <td class="px-4 py-3 text-end text-slate-600 font-mono tabular-nums">{{ quotation.tax_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-rose-600 font-mono tabular-nums">{{ quotation.discount_amount.toFixed(2) }}</td>
               <td class="px-4 py-3 text-end text-slate-900 font-black font-mono tabular-nums">{{ quotation.grand_total.toFixed(2) }}</td>
-              <td class="px-4 py-3 text-end">
-                <button
-                  type="button"
-                  @click="openQuotation(quotation)"
-                  class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5"
-                  :title="t('editBtn')"
-                >
-                  <SquarePen class="w-3.5 h-3.5" />
-                  <span>{{ t('editBtn') }}</span>
-                </button>
-              </td>
+                            <td class="px-4 py-3 text-end">
+                <div class="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    @click="openPreview(quotation)"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5"
+                    :title="t('printBtn') || 'Print'"
+                  >
+                    <Printer class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    @click="openQuotation(quotation)"
+                    class="h-8 px-2.5 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5"
+                    :title="t('editBtn')"
+                  >
+                    <SquarePen class="w-3.5 h-3.5" />
+                    <span>{{ t('editBtn') }}</span>
+                  </button>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -231,6 +241,14 @@
                 {{ paymentLabel(quotation) }}
               </span>
             </div>
+                        <button
+              type="button"
+              @click="openPreview(quotation)"
+              class="h-8 px-2.5 shrink-0 rounded-lg border border-slate-200 text-slate-600 text-[11px] font-bold hover:bg-slate-50 hover:border-slate-300 hover:text-slate-800 transition-colors inline-flex items-center gap-1.5"
+              :title="t('printBtn') || 'Print'"
+            >
+              <Printer class="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               @click="openQuotation(quotation)"
@@ -239,7 +257,7 @@
             >
               <SquarePen class="w-3.5 h-3.5" />
               <span>{{ t('editBtn') }}</span>
-            </button>
+            </button>
           </div>
         </div>
       </div>
@@ -252,12 +270,20 @@
       </div>
     </div>
   </div>
+
+  <InvoicePreviewModal
+    :is-open="isPreviewOpen"
+    :invoice="previewQuotation"
+    preview-mode="a4"
+    @close="isPreviewOpen = false"
+  />
 </template>
 
 <script setup lang="ts">
-import { FileText, RefreshCw, AlertTriangle, SquarePen, Search, X, FilterX } from 'lucide-vue-next'
+import { FileText, RefreshCw, AlertTriangle, SquarePen, Search, X, FilterX, Printer } from 'lucide-vue-next'
 import { useLanguage } from '~/composables/useLanguage'
 import type { ServerQuotation } from '~/types/order'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 
 definePageMeta({ layout: 'admin' })
 
@@ -267,6 +293,9 @@ const { get } = useApi()
 const quotations = ref<ServerQuotation[]>([])
 const isLoading = ref(false)
 const errorMsg = ref('')
+const previewQuotation = ref<ServerQuotation | null>(null)
+const isPreviewOpen = ref(false)
+
 
 function todayIso(): string {
   const now = new Date()
@@ -380,6 +409,12 @@ function paymentLabel(quotation: ServerQuotation): string {
 function openQuotation(quotation: ServerQuotation) {
   navigateTo({ path: '/admin/quotation', query: { edit: String(quotation.id) } })
 }
+
+function openPreview(quotation: ServerQuotation) {
+  previewQuotation.value = quotation
+  isPreviewOpen.value = true
+}
+
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString()

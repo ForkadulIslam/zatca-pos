@@ -19,6 +19,7 @@ import { defaultSaleUnit, findSaleUnit, saleUnits, type SaleUnit } from '~/utils
 import type { Customer } from '~/types/customer'
 import type { Product } from '~/types/product'
 import type { ServerQuotation } from '~/types/order'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
 
 definePageMeta({ layout: 'admin' })
 
@@ -260,6 +261,9 @@ const paidStatus = ref<'Paid' | 'Due'>('Paid')
 const isSubmitting = ref(false)
 const submitError = ref('')
 const successMessage = ref('')
+const previewQuotation = ref<ServerQuotation | null>(null)
+const isPreviewOpen = ref(false)
+
 
 async function submitQuotation() {
   if (isSubmitting.value) return
@@ -306,8 +310,10 @@ async function submitQuotation() {
     } else {
       result = await post<ServerQuotation>('/quotations', body)
     }
-    successMessage.value = `${result.quotation_number} ${t('saved')}`
-    // reset
+        successMessage.value = `${result.quotation_number} ${t('saved')}`
+    previewQuotation.value = result
+    isPreviewOpen.value = true
+    // reset
     lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
     orderDiscount.value = 0
     clearCustomer()
@@ -640,4 +646,11 @@ async function submitQuotation() {
       </button>
     </div>
   </Teleport>
+
+  <InvoicePreviewModal
+    :is-open="isPreviewOpen"
+    :invoice="previewQuotation"
+    preview-mode="a4"
+    @close="isPreviewOpen = false"
+  />
 </template>
