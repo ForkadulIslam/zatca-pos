@@ -9,14 +9,14 @@ import {
   Receipt
 } from 'lucide-vue-next'
 import QRCode from 'qrcode'
-import type { Invoice, ServerInvoice, ServerInvoiceLine } from '~/types/order'
+import type { Invoice, ServerInvoice, ServerInvoiceLine, ServerQuotation } from '~/types/order'
 import type { CartItem } from '~/types/cart'
 import type { Product } from '~/types/product'
 import { useLanguage } from '~/composables/useLanguage'
 import { formatVatRates } from '~/utils/money'
 import { formatQuantity } from '~/utils/units'
 
-type PreviewInvoice = Invoice | ServerInvoice
+type PreviewInvoice = Invoice | ServerInvoice | ServerQuotation
 type PreviewMode = 'a4' | 'pos'
 type VatMode = 'included' | 'excluded'
 
@@ -72,9 +72,14 @@ const vatMode = ref<VatMode>('included')
 const qrDataUrl = ref('')
 let qrToken = 0
 
-function isServerInvoice(inv: PreviewInvoice): inv is ServerInvoice {
+function isServerInvoice(inv: PreviewInvoice): inv is ServerInvoice | ServerQuotation {
   return 'cashier_name_en' in inv
 }
+
+function isQuotationInvoice(inv: PreviewInvoice): inv is ServerQuotation {
+  return 'quotation_number' in inv
+}
+
 
 function splitGross(gross: number, rate: number): { net: number; tax: number } {
   const safeGross = Math.max(0, gross)
@@ -107,6 +112,12 @@ const cashierName = computed(() => {
 })
 
 const customerName = computed(() => invoice.value?.customer_name?.trim() || '')
+const invoiceNumber = computed(() => {
+  const inv = invoice.value
+  if (!inv) return ''
+  return (inv as any).quotation_number || (inv as any).invoice_number || ''
+})
+
 const branchLocation = computed(() => invoice.value?.branch_location?.trim() || '')
 const companyDetails = computed(() => invoice.value?.company_details ?? null)
 const customerDetails = computed(() => invoice.value?.customer_details ?? null)
@@ -222,11 +233,15 @@ const totals = computed(() => {
 
 const isErp = computed(() => invoice.value?.invoice_type === 'ERP')
 const isReturn = computed(() => invoice.value?.invoice_type === 'INV-RET')
+const isQuotation = computed(() => !!invoice.value && 'quotation_number' in invoice.value)
+
 const invoiceHeading = computed(() => {
+  if (isQuotation.value) return t('quotationTab') || 'Quotation'
   if (isReturn.value) return t('creditNoteTitle')
   return isErp.value ? t('taxInvoiceTitle') : t('receiptTitle')
 })
 const invoiceSubheading = computed(() => {
+  if (isQuotation.value) return t('quotationTab') || 'Quotation'
   if (isReturn.value) return t('creditNoteSubtitle')
   return isErp.value ? t('taxInvoiceSubtitle') : t('receiptSubtitle')
 })
@@ -260,6 +275,7 @@ function paidLabel(inv: PreviewInvoice): string {
 }
 
 async function renderQr(inv: PreviewInvoice) {
+  if (isQuotationInvoice(inv)) return
   const token = ++qrToken
   qrDataUrl.value = ''
   try {
@@ -350,7 +366,7 @@ function triggerPrint() {
               {{ success ? (isRtl ? 'تمت عملية البيع بنجاح' : 'Sale Completed Successfully') : t('invoicePreviewTitle') }}
             </h3>
             <span v-if="!success" class="hidden sm:inline text-[11px] font-mono text-slate-300 truncate" dir="ltr">
-              · {{ invoice.invoice_number }}
+              · {{ invoiceNumber }}
             </span>
           </div>
           <button
@@ -496,7 +512,7 @@ function triggerPrint() {
                 <dl class="text-[11px] space-y-0.5 pt-1.5">
                   <div class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
-                    <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_number }}</dd>
+                    <dd class="font-mono font-bold" dir="ltr">{{ invoiceNumber }}</dd>
                   </div>
                   <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('originalInvoiceLabel') }}:</dt>
@@ -514,7 +530,7 @@ function triggerPrint() {
                     <dt class="text-slate-500">{{ t('cashier') }}:</dt>
                     <dd class="font-semibold">{{ cashierName }}</dd>
                   </div>
-                  <div class="flex justify-between gap-2">
+                  <div v-if="!isQuotation" class="flex justify-between gap-2">
                     <dt class="text-slate-500">{{ t('invoiceTypeLabel') }}:</dt>
                     <dd class="font-mono font-bold">{{ invoice.invoice_type }}</dd>
                   </div>
@@ -596,13 +612,13 @@ function triggerPrint() {
             <div class="flex flex-col sm:flex-row justify-between gap-4 pt-4 break-inside-avoid">
               <div class="flex items-start gap-3">
                 <img
-                  v-if="qrDataUrl"
+                  v-if="qrDataUrl && !isQuotation"
                   :src="qrDataUrl"
                   alt="ZATCA QR"
                   class="w-28 h-28 border border-slate-200 p-1 bg-white shrink-0"
                 >
                 <div class="max-w-[250px] space-y-1">
-                  <p v-if="showVat" class="text-[9px] text-slate-500 leading-snug">{{ complianceNotice }}</p>
+                  <p v-if="showVat && !isQuotation" class="text-[9px] text-slate-500 leading-snug">{{ complianceNotice }}</p>
                   <p v-if="!showVat" class="text-[10px] font-bold text-slate-600">{{ t('vatExcluded') }}</p>
                 </div>
               </div>
@@ -676,7 +692,7 @@ function triggerPrint() {
             <div class="text-xs space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
               <div class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('invoiceNo') }}:</span>
-                <span class="font-bold tabular-nums" dir="ltr">{{ invoice.invoice_number }}</span>
+                <span class="font-bold tabular-nums" dir="ltr">{{ invoiceNumber }}</span>
               </div>
               <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
                 <span class="text-slate-500 font-sans">{{ t('originalInvoiceLabel') }}:</span>
@@ -782,12 +798,12 @@ function triggerPrint() {
             <!-- QR and footer -->
             <div class="flex flex-col items-center pt-1 text-center space-y-2 break-inside-avoid">
               <img
-                v-if="qrDataUrl"
+                v-if="qrDataUrl && !isQuotation"
                 :src="qrDataUrl"
                 alt="ZATCA QR"
                 class="w-28 h-28 border border-slate-200 rounded p-1 bg-white"
               >
-              <p v-if="showVat" class="text-[10px] text-slate-600 font-sans max-w-[250px] leading-snug">
+              <p v-if="showVat && !isQuotation" class="text-[10px] text-slate-600 font-sans max-w-[250px] leading-snug">
                 {{ complianceNotice }}
               </p>
               <p class="text-xs font-bold text-slate-900 font-sans">{{ t('thanksCustomer') }}</p>

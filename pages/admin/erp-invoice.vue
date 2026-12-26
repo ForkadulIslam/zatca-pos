@@ -21,7 +21,7 @@ import { calculateCartTotals, fromCents } from '~/utils/money'
 import { defaultSaleUnit, findSaleUnit, saleUnits, type SaleUnit } from '~/utils/units'
 import type { Customer } from '~/types/customer'
 import type { Product } from '~/types/product'
-import type { PaymentDetails, ServerInvoice } from '~/types/order'
+import type { PaymentDetails, ServerInvoice, ServerQuotation } from '~/types/order'
 
 definePageMeta({ layout: 'admin' })
 
@@ -81,7 +81,96 @@ onMounted(async () => {
   await customerStore.fetchCustomers()
   if (!productStore.isLoaded) await productStore.fetchCatalog()
   if (!tenancyStore.isLoaded) await tenancyStore.fetchAll()
+  await loadQuotations()
   await loadEditingInvoice()
+})
+
+// ---------- Quotation reference search ----------
+const quotations = ref<ServerQuotation[]>([])
+const quotationQuery = ref('')
+const showQuotationSuggestions = ref(false)
+
+async function loadQuotations() {
+  try {
+    quotations.value = await get<ServerQuotation[]>('/quotations')
+  } catch {
+    quotations.value = []
+  }
+}
+
+const quotationSuggestions = computed(() => {
+  const q = quotationQuery.value.trim().toLowerCase()
+  if (!q) return quotations.value.slice(0, 8)
+  return quotations.value
+    .filter(qu => {
+      const haystack = [
+        qu.quotation_number,
+        qu.customer_name || '',
+        qu.cashier_name_en || '',
+        qu.cashier_name_ar || ''
+      ].join(' ').toLowerCase()
+      return haystack.includes(q)
+    })
+    .slice(0, 10)
+})
+
+const appliedQuotation = ref(false)
+
+function resetInvoiceForm() {
+  selectedCustomer.value = null
+  customerQuery.value = ''
+  paidStatus.value = 'Paid'
+  orderDiscount.value = 0
+  rowSeq = 0
+  lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
+  if (authStore.isSalesman) {
+    selectedSalesmanId.value = authStore.user!.id
+  } else if (companySalesmen.value.length) {
+    selectedSalesmanId.value = companySalesmen.value[0].id
+  } else {
+    selectedSalesmanId.value = null
+  }
+}
+
+function selectQuotation(quotation: ServerQuotation) {
+  quotationQuery.value = quotation.quotation_number
+  showQuotationSuggestions.value = false
+  appliedQuotation.value = true
+
+  const matched = customerStore.customers.find(c => String(c.id) === String(quotation.customer_id))
+  if (matched) {
+    selectedCustomer.value = matched
+    customerQuery.value = matched.name
+  } else {
+    selectedCustomer.value = null
+    customerQuery.value = quotation.customer_name || ''
+  }
+
+  if (quotation.cashier_id) selectedSalesmanId.value = quotation.cashier_id
+  paidStatus.value = quotation.paid_status === 'Due' ? 'Due' : 'Paid'
+  orderDiscount.value = quotation.discount_amount || 0
+
+  rowSeq = 0
+  const mapped = (quotation.items || []).map(line => {
+    const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
+    return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
+  })
+  lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
+}
+
+function clearQuotation() {
+  quotationQuery.value = ''
+  if (appliedQuotation.value) {
+    resetInvoiceForm()
+    appliedQuotation.value = false
+  }
+}
+
+watch(quotationQuery, (val) => {
+  if (!val.trim() && appliedQuotation.value) {
+    resetInvoiceForm()
+    appliedQuotation.value = false
+  }
 })
 
 // ---------- Customer search ----------
@@ -386,6 +475,36 @@ async function submitInvoice() {
     <!-- Customer block (compact) -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-3 space-y-2">
       <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+        <!-- Quotation reference search -->
+        <div class="md:col-span-12 relative">
+          <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('quotationTab') || 'Quotation Reference' }}</label>
+          <div class="relative">
+            <Search class="absolute start-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+            <input
+              v-model="quotationQuery"
+              @focus="showQuotationSuggestions = true"
+              @input="showQuotationSuggestions = true"
+              @blur="setTimeout(() => { showQuotationSuggestions = false }, 150)"
+              type="text"
+              :placeholder="t('searchQuotations') || 'Search quotation number or customer...'"
+              class="w-full h-9 ps-8 pe-8 bg-slate-50 border border-slate-200 focus:bg-white focus:border-blue-500 rounded-lg text-xs font-medium focus:outline-none"
+            />
+            <button v-if="quotationQuery" @click="clearQuotation" class="absolute end-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700">
+              <X class="w-3 h-3" />
+            </button>
+          </div>
+          <div v-if="showQuotationSuggestions && quotationSuggestions.length" class="absolute z-30 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto" @mousedown.prevent>
+            <button
+              v-for="q in quotationSuggestions"
+              :key="q.id"
+              @click="selectQuotation(q)"
+              class="w-full text-start px-3 py-1.5 hover:bg-blue-50 border-b border-slate-100 last:border-0"
+            >
+              <div class="text-xs font-bold text-slate-800">{{ q.quotation_number }}</div>
+              <div class="text-[10px] text-slate-400 font-mono">{{ q.customer_name }} · {{ new Date(q.created_at).toLocaleDateString() }}</div>
+            </button>
+          </div>
+        </div>
         <!-- Customer search -->
         <div class="md:col-span-5 relative">
           <label class="block text-[10px] font-bold text-slate-600 mb-0.5">{{ t('customerNameLabel') || 'Customer Search' }} <span class="text-rose-600">*</span></label>
