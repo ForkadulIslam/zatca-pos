@@ -7,6 +7,8 @@ export const invoiceItemSchema = z.object({
   quantity: z.number().positive().max(10_000),
   /** Sale price of one unit. Omitted = use the catalog price. */
   unit_price: z.number().min(0).max(9_999_999).optional(),
+  /** Edited product name. Omitted = use the catalog name. Stored in invoice details only. */
+  product_name: z.string().trim().max(180).optional(),
   discount_amount: z.number().min(0).default(0),
 });
 

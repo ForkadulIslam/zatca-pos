@@ -33,6 +33,7 @@ type QuotationInput = Pick<
 
 interface PricedLine {
   product: ProductRecord;
+  productName: string;
   unitId: number | null;
   unitCode: string;
   conversionFactor: number;
@@ -214,6 +215,7 @@ export class QuotationsService {
         const unitCode = selectedUnit?.unit?.code ?? product.unit;
         const conversionFactor = selectedUnit?.conversion_factor ?? 1;
         const unitPrice = item.unit_price ?? selectedUnit?.sale_price ?? product.price;
+        const productName = item.product_name?.trim() || product.name_en;
         const baseQuantity = fromMilli(Math.round(item.quantity * conversionFactor * 1000));
 
         const itemDiscountCents = toCents(item.discount_amount);
@@ -223,6 +225,7 @@ export class QuotationsService {
         );
         return {
           product,
+          productName,
           unitId,
           unitCode,
           conversionFactor,
@@ -424,7 +427,7 @@ export class QuotationsService {
     return pricedLines.map((line, index) => ({
       line_number: index + 1,
       product_id: line.product.id,
-      product_name_en: line.product.name_en,
+      product_name_en: line.productName,
       product_name_ar: line.product.name_ar,
       barcode: line.product.barcode,
       sku: line.product.sku,

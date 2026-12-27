@@ -7,6 +7,8 @@ export const quotationItemSchema = z.object({
   quantity: z.number().positive().max(10_000),
   /** Optional edited sale price. When omitted the catalog price is used. */
   unit_price: z.number().min(0).max(9_999_999).optional(),
+  /** Edited product name. Omitted = use the catalog name. Stored in quotation details only. */
+  product_name: z.string().trim().max(180).optional(),
   discount_amount: z.number().min(0).default(0),
 });
 
