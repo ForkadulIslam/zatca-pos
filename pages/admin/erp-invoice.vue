@@ -66,7 +66,7 @@ async function loadEditingInvoice() {
     rowSeq = 0
     const mapped = invoice.items.map(line => {
       const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
-      return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
+      return { id: ++rowSeq, product: productFromStore, query: line.product.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
     })
     lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
     orderDiscount.value = 0
@@ -153,7 +153,7 @@ function selectQuotation(quotation: ServerQuotation) {
   rowSeq = 0
   const mapped = (quotation.items || []).map(line => {
     const productFromStore = productStore.products.find(p => p.id === line.product.id) || line.product
-    return { id: ++rowSeq, product: productFromStore, query: productFromStore.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
+    return { id: ++rowSeq, product: productFromStore, query: line.product.name_en, showSuggestions: false, unit_id: line.unit_id ?? productFromStore.base_unit_id ?? defaultSaleUnit(productFromStore).unit_id, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount_amount || 0 }
   })
   lines.value = mapped.length ? mapped : [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
 }
@@ -388,6 +388,7 @@ async function submitInvoice() {
         unit_id: l.unit_id ?? undefined,
         quantity: l.quantity,
         unit_price: l.unit_price ?? undefined,
+        product_name: l.query.trim() || undefined,
         discount_amount: l.discount || 0
       })),
       order_discount_amount: orderDiscount.value || 0,
@@ -588,7 +589,7 @@ async function submitInvoice() {
           <input
             v-model="row.query"
             @focus="(e) => { row.showSuggestions = true; activeRowId = row.id; updateDropdownRect(e.target as HTMLElement) }"
-            @input="row.showSuggestions = true; if (row.product && row.query !== row.product.name_en) row.product = null; updateDropdownRect(($event.target as HTMLElement))"
+            @input="row.showSuggestions = true; updateDropdownRect(($event.target as HTMLElement))"
             @blur="setTimeout(() => { row.showSuggestions = false; if (activeRowId === row.id) activeRowId = null }, 150)"
             type="text"
             placeholder="Search product..."
@@ -668,7 +669,7 @@ async function submitInvoice() {
                 <input
                   v-model="row.query"
                   @focus="(e) => { row.showSuggestions = true; activeRowId = row.id; updateDropdownRect(e.target as HTMLElement) }"
-                  @input="row.showSuggestions = true; if (row.product && row.query !== row.product.name_en) row.product = null; updateDropdownRect(($event.target as HTMLElement))"
+                  @input="row.showSuggestions = true; updateDropdownRect(($event.target as HTMLElement))"
                   @blur="setTimeout(() => { row.showSuggestions = false; if (activeRowId === row.id) activeRowId = null }, 150)"
                   type="text"
                   placeholder="Search product..."
