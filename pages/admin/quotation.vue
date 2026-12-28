@@ -1,4 +1,4 @@
-<script setup lang="ts">
+701 123<script setup lang="ts">
 import {
   Plus,
   Trash2,
@@ -19,7 +19,8 @@ import { defaultSaleUnit, findSaleUnit, saleUnits, type SaleUnit } from '~/utils
 import type { Customer } from '~/types/customer'
 import type { Product } from '~/types/product'
 import type { ServerQuotation } from '~/types/order'
-import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
+import InvoicePreviewModal from '~/components/InvoicePreviewModal.vue'
+
 
 definePageMeta({ layout: 'admin' })
 
@@ -314,7 +315,8 @@ async function submitQuotation() {
         successMessage.value = `${result.quotation_number} ${t('saved')}`
     previewQuotation.value = result
     isPreviewOpen.value = true
-    // reset
+    // reset
+
     lines.value = [{ id: ++rowSeq, product: null, query: '', showSuggestions: false, unit_id: null, quantity: 1, unit_price: null, discount: 0 }]
     orderDiscount.value = 0
     clearCustomer()

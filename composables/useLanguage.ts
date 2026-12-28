@@ -183,8 +183,8 @@ const translations = {
     cardPart: 'مبلغ البطاقة',
 
     // Receipt
-    receiptTitle: 'فاتورة ضريبية',
-    receiptSubtitle: 'Tax Invoice',
+    receiptTitle: 'فاتورة ضريبية مبسطة',
+    receiptSubtitle: 'Simplified Tax Invoice',
     invoiceNo: 'رقم الفاتورة',
     date: 'التاريخ والوقت',
     vatNumber: 'الرقم الضريبي',
@@ -193,7 +193,7 @@ const translations = {
     zatcaCreditNoteNotice: 'إشعار دائن صادر طبقاً لتعليمات هيئة الزكاة والضريبة والجمارك',
     printReceipt: 'طباعة الفاتورة (Enter)',
     newSale: 'فاتورة جديدة (Esc)',
-    thanksCustomer: 'شكراً لزيارتكم ونرجو تكرارها!',
+    thanksCustomer: 'شكراً',
 
     // Invoice Preview
     invoicePreviewTitle: 'معاينة الفاتورة',
@@ -718,8 +718,8 @@ const translations = {
     cardPart: 'Card Amount',
 
     // Receipt
-    receiptTitle: 'Tax Invoice',
-    receiptSubtitle: 'فاتورة ضريبية',
+    receiptTitle: 'Simplified Tax Invoice',
+    receiptSubtitle: 'فاتورة ضريبية مبسطة',
     invoiceNo: 'Invoice No',
     date: 'Date & Time',
     vatNumber: 'VAT Number',
@@ -728,7 +728,7 @@ const translations = {
     zatcaCreditNoteNotice: 'Credit Note generated per ZATCA KSA regulations',
     printReceipt: 'Print Receipt (Enter)',
     newSale: 'New Order (Esc)',
-    thanksCustomer: 'Thank you for shopping with us!',
+    thanksCustomer: 'Thank you',
 
     // Invoice Preview
     invoicePreviewTitle: 'Invoice Preview',

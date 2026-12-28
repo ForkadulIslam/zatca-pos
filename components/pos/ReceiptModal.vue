@@ -128,7 +128,7 @@ onUnmounted(() => {
             <div class="mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-50 py-1 rounded font-sans print:bg-transparent print:border print:border-black">
               {{ t('receiptTitle') }}
             </div>
-            <p class="text-[9px] text-slate-500 mt-1 tracking-wider">SIMPLIFIED TAX INVOICE</p>
+            <p class="text-[9px] text-slate-500 mt-1 tracking-wider">{{ isRtl ? 'SIMPLIFIED TAX INVOICE' : 'فاتورة ضريبية مبسطة' }}</p>
           </div>
           <!-- Metadata -->
           <div class="text-[11px] space-y-1 border-b border-dashed border-slate-300 pb-3 break-inside-avoid">
