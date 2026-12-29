@@ -5,6 +5,7 @@ import { AccountsModule } from './accounts/accounts.module.js';
 import { AppController } from './app.controller.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BranchModule } from './branch/branch.module.js';
+import { CustomerBalanceModule } from './customer-balance/customer-balance.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { CompanyModule } from './company/company.module.js';
 import { CustomerModule } from './customer/customer.module.js';
@@ -31,6 +32,7 @@ import { ZatcaModule } from './zatca/zatca.module.js';
     ReceiptVouchersModule,
     CompanyModule,
     BranchModule,
+    CustomerBalanceModule,
     CustomerModule,
     SalesmanModule,
     SupplierModule,

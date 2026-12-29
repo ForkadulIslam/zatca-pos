@@ -400,6 +400,7 @@ const translations = {
     emptyCustomers: 'لا يوجد عملاء بعد',
     emptyCustomersDesc: 'أضف أول عميل لإصدار الفواتير الضريبية',
     confirmDeleteCustomer: 'هل تريد حذف هذا العميل؟',
+    customer: 'العميل',
     customerNameLabel: 'اسم العميل',
     emailLabel: 'البريد الإلكتروني',
 
@@ -527,6 +528,13 @@ const translations = {
     // Receipt Voucher
     receiptVoucherTab: 'سند قبض',
     receiptVoucherMenu: 'سند قبض',
+    customerStatementMenu: 'كشف حساب العميل',
+    documentNoLabel: 'رقم المستند',
+    transactionTypeLabel: 'نوع المعاملة',
+    remarksLabel: 'ملاحظات',
+    debitLabel: 'مدين',
+    creditLabel: 'دائن',
+    balanceLabel: 'الرصيد',
     voucherDateLabel: 'التاريخ',
     receivedAmountLabel: 'المبلغ المستلم',
     dueAmountLabel: 'المبلغ المستحق',
@@ -534,7 +542,14 @@ const translations = {
     debitAccountLabel: 'الحساب المدين',
     creditAccountLabel: 'الحساب الدائن',
     searchAccountPlaceholder: 'ابحث عن الحساب بالوالد أو الفرع أو الرمز...',
-    receiptVoucherSaved: 'تم حفظ سند القبض'
+    receiptVoucherSaved: 'تم حفظ سند القبض',
+    customerOpeningBalanceMenu: 'رصيد افتتاحي للعميل',
+    customerOpeningBalanceTab: 'رصيد افتتاحي',
+    amountLabel: 'المبلغ',
+    sideLabel: 'النوع',
+    debitSide: 'مدين (العميل يدين)',
+    creditSide: 'دائن (رصيد للعميل)',
+    openingBalanceSaved: 'تم حفظ الرصيد الافتتاحي'
   },
   en: {
     // App & Header
@@ -935,6 +950,7 @@ const translations = {
     emptyCustomers: 'No customers yet',
     emptyCustomersDesc: 'Add your first customer for B2B tax invoices',
     confirmDeleteCustomer: 'Delete this customer?',
+    customer: 'Customer',
     customerNameLabel: 'Customer name',
     emailLabel: 'Email',
 
@@ -1062,6 +1078,13 @@ const translations = {
     // Receipt Voucher
     receiptVoucherTab: 'Receipt Voucher',
     receiptVoucherMenu: 'Receipt Voucher',
+    customerStatementMenu: 'Customer Statement',
+    documentNoLabel: 'Document NO',
+    transactionTypeLabel: 'Transaction Type',
+    remarksLabel: 'Remarks',
+    debitLabel: 'Debit',
+    creditLabel: 'Credit',
+    balanceLabel: 'Balance',
     voucherDateLabel: 'Date',
     receivedAmountLabel: 'Received amount',
     dueAmountLabel: 'Due amount',
@@ -1069,7 +1092,14 @@ const translations = {
     debitAccountLabel: 'Debit account',
     creditAccountLabel: 'Credit account',
     searchAccountPlaceholder: 'Search account by parent, child, or code...',
-    receiptVoucherSaved: 'Receipt voucher saved'
+    receiptVoucherSaved: 'Receipt voucher saved',
+    customerOpeningBalanceMenu: 'Customer Opening Balance',
+    customerOpeningBalanceTab: 'Opening Balance',
+    amountLabel: 'Amount',
+    sideLabel: 'Type',
+    debitSide: 'Debit (customer owes)',
+    creditSide: 'Credit (customer credit)',
+    openingBalanceSaved: 'Opening balance saved'
   }
 }
 

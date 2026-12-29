@@ -241,13 +241,63 @@
     line-height: 1.3;
   }
 
+  [data-report-print-sheet][data-print-format="a4"] {
+    font-size: 11px;
+  }
+
+  .report-print-company {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid #000;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+
+  .report-print-company-col {
+    flex: 1 1 50%;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .report-print-company-name {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 2px;
+  }
+
+  .report-print-company-line {
+    margin: 0;
+  }
+
+  .report-print-label {
+    font-weight: 700;
+  }
+
+  .report-print-customer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    align-items: baseline;
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+
+  .report-print-customer-name {
+    font-weight: 700;
+  }
+
+  .report-print-customer-extra {
+    font-size: 10px;
+  }
+
   .report-print-range {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 4px 40px;
-    margin-bottom: 14px;
-    font-size: 15px;
+    margin-bottom: 10px;
+    font-size: 12px;
   }
 
   .report-print-table {
