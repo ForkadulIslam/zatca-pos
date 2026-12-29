@@ -4,7 +4,7 @@ import { idSchema } from '../../common/validation.js';
 const dateSchema = z.preprocess((val) => {
   if (typeof val === 'string' && val.includes('T')) return val.slice(0, 10);
   return val;
-}, z.string().trim().regex(/^\\d{4}-\\d{2}-\\d{2}$/, 'transaction_date must be YYYY-MM-DD'));
+}, z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'transaction_date must be YYYY-MM-DD'));
 
 export const createCustomerBalanceSchema = z.object({
   branch_id: idSchema.nullish(),

@@ -16,6 +16,7 @@ import { useCustomerStore } from '~/stores/customers'
 import { useLanguage } from '~/composables/useLanguage'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
 import type { Customer } from '~/types/customer'
+import type { CustomerStatementResult } from '~/types/customer-balance'
 
 definePageMeta({ layout: 'admin' })
 
@@ -112,11 +113,25 @@ function selectCustomer(customer: Customer) {
   selectedCustomer.value = customer
   customerQuery.value = customer.name
   showCustomerSuggestions.value = false
+  void loadCustomerDue(customer.id)
 }
 
 function clearCustomer() {
   selectedCustomer.value = null
   customerQuery.value = ''
+  dueAmount.value = null
+}
+
+async function loadCustomerDue(customerId: number) {
+  try {
+    const result = await get<CustomerStatementResult>(
+      '/customer-balance/customer-statement',
+      { customer_id: customerId }
+    )
+    dueAmount.value = result.summary.final_balance
+  } catch {
+    dueAmount.value = null
+  }
 }
 
 // ---------- Accounts (from account_links) ----------
@@ -414,7 +429,8 @@ onMounted(async () => {
               min="0"
               step="0.01"
               dir="ltr"
-              class="w-full h-10 px-3 pe-12 bg-slate-50 border border-slate-200 focus:bg-white focus:border-emerald-500 rounded-xl text-xs font-mono font-semibold text-slate-800 focus:outline-none"
+              readonly
+              class="w-full h-10 px-3 pe-12 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-600 cursor-not-allowed"
             />
             <span class="absolute end-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">{{ t('sar') }}</span>
           </div>
