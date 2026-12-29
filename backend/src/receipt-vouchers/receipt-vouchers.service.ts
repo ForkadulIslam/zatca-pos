@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository, type EntityManager } from 'typeorm';
 import { AccountLink } from '../account-links/account-link.entity.js';
+import { CustomerBalance } from '../customer-balance/customer-balance.entity.js';
 import type { CreateReceiptVoucherDto } from './dto/create-receipt-voucher.dto.js';
 import { VoucherTransaction } from './voucher-transaction.entity.js';
 
@@ -59,7 +60,23 @@ export class ReceiptVouchersService {
         credit_account_name: creditName,
         description: dto.description?.trim() || null,
       });
-      return repo.save(created);
+      const saved = await repo.save(created);
+
+      // Customer balance ledger: record how this receipt voucher affects the customer.
+      const cbRepo = manager.getRepository(CustomerBalance);
+      await cbRepo.insert({
+        branch_id: dto.branch_id,
+        salesman_id: dto.salesman_id ?? null,
+        customer_id: dto.customer_id ?? null,
+        transaction_type: 'Receipt Voucher',
+        transaction_number: voucherNo,
+        transaction_date: voucherDate,
+        debit: 0,
+        credit: dto.received_amount,
+        remarks: dto.description?.trim() || null,
+      });
+
+      return saved;
     });
   }
 

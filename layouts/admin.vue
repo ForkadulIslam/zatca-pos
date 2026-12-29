@@ -151,6 +151,9 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/receipt-voucher')) {
     return t('receiptVoucherTab')
   }
+  if (route.path.startsWith('/admin/customer-opening-balance')) {
+    return t('customerOpeningBalanceTab')
+  }
   if (route.path.startsWith('/admin/zatca')) {
     return t('zatcaTab')
   }
@@ -219,7 +222,9 @@ const generalLedgerItems = computed(() => [
   { to: '/admin/accounts', label: t('accountListMenu'), icon: BookOpen, view: 'list', target: 'accounts' },
   { to: '/admin/accounts?new=1', label: t('addAccountMenu'), icon: PlusCircle, view: 'new', target: 'accounts' },
   { to: '/admin/account-link', label: t('accountLinkMenu'), icon: Link2, view: 'list', target: 'account-link' },
-  { to: '/admin/receipt-voucher', label: t('receiptVoucherMenu'), icon: Receipt, view: 'list', target: 'receipt-voucher' }
+  { to: '/admin/receipt-voucher', label: t('receiptVoucherMenu'), icon: Receipt, view: 'list', target: 'receipt-voucher' },
+  { to: '/admin/customer-statement', label: t('customerStatementMenu'), icon: FileBarChart, view: 'list', target: 'customer-statement' },
+  { to: '/admin/customer-opening-balance', label: t('customerOpeningBalanceMenu'), icon: PlusCircle, view: 'list', target: 'customer-opening-balance' }
 ])
 
 const accountPayableItems = computed(() => [
@@ -280,7 +285,9 @@ const inAccountReceivable = computed(() =>
 const inGeneralLedger = computed(() =>
   route.path.startsWith('/admin/accounts') ||
   route.path.startsWith('/admin/account-link') ||
-  route.path.startsWith('/admin/receipt-voucher')
+  route.path.startsWith('/admin/receipt-voucher') ||
+  route.path.startsWith('/admin/customer-statement') ||
+  route.path.startsWith('/admin/customer-opening-balance')
 )
 
 const inBusiness = computed(() =>
