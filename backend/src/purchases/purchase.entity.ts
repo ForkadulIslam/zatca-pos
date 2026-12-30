@@ -33,6 +33,16 @@ export class PurchaseEntity {
   @Column({ type: 'int' })
   supplier_id: number;
 
+  /** Branch that owns this purchase (resolved from the salesman). */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  branch_id: number | null;
+
+  /** Salesman who created this purchase. NULL for a company admin entry. */
+  @Index()
+  @Column({ type: 'int', nullable: true })
+  salesman_id: number | null;
+
   @ManyToOne(() => Supplier, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'supplier_id' })
   supplier?: Supplier;

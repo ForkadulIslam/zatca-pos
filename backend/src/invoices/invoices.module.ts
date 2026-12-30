@@ -8,6 +8,7 @@ import { AccountTransactionDetail } from '../account-transaction-details/account
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
 import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
+import { CustomerBalance } from '../customer-balance/customer-balance.entity.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
 
@@ -19,6 +20,7 @@ import { InvoicesService } from './invoices.service.js';
       InvoiceReturnDetailEntity,
       AccountLink,
       AccountTransactionDetail,
+      CustomerBalance,
     ]),
     CatalogModule,
     SalesmanModule,

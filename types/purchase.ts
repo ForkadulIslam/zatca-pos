@@ -34,6 +34,8 @@ export interface Purchase {
   id: number
   purchase_number: string
   supplier_id: number
+  branch_id: number | null
+  salesman_id: number | null
   supplier_code: string
   supplier_name: string
   supplier_vat_number: string
@@ -159,6 +161,7 @@ export interface PurchaseItemInput {
 
 export interface CreatePurchaseInput {
   supplier_id: number
+  salesman_id?: number | null
   supplier_invoice_no?: string | null
   paid_status: PurchasePaidStatus
   payment_method: PurchasePaymentMethod

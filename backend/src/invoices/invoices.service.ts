@@ -23,6 +23,8 @@ import { Customer } from '../customer/customer.entity.js';
 import { InvoiceDetailEntity } from './invoice-detail.entity.js';
 import { InvoiceReturnDetailEntity } from './invoice-return-detail.entity.js';
 import { InvoiceEntity } from './invoice.entity.js';
+import { CustomerBalance } from '../customer-balance/customer-balance.entity.js';
+import type { CustomerBalanceTransactionType } from '../customer-balance/customer-balance.entity.js';
 import type {
   DayWiseReport,
   DayWiseReportInvoice,
@@ -647,6 +649,43 @@ export class InvoicesService {
             : this.buildSalesTransactionRows(linkByChild, txTotals);
           await manager.getRepository(AccountTransactionDetail).insert(txRows);
 
+          // Customer balance ledger: record how this invoice affects the customer.
+          const isReturnInvoice = (dto.invoice_type as string) === 'INV-RET';
+          const cbCustomerId =
+            dto.customer_id && /^\d+$/.test(dto.customer_id.trim())
+              ? Number(dto.customer_id.trim())
+              : null;
+          const cbTransactionType = isReturnInvoice
+            ? isCreditSale
+              ? 'RET Credit Sale'
+              : 'RET Cash Sale'
+            : isCreditSale
+              ? 'INV Credit Sale'
+              : 'INV Case Sale';
+          const cbCommon = {
+            branch_id: branch.id,
+            salesman_id: salesman.id,
+            customer_id: cbCustomerId,
+            transaction_type: cbTransactionType as CustomerBalanceTransactionType,
+            transaction_number: invoiceNumber,
+            transaction_date: createdAt.toISOString().slice(0, 10),
+            remarks: null,
+          };
+          const cbRepo = manager.getRepository(CustomerBalance);
+          if (isCreditSale) {
+            if (isReturnInvoice) {
+              await cbRepo.insert({ ...cbCommon, debit: 0, credit: grandTotal });
+            } else {
+              await cbRepo.insert({ ...cbCommon, debit: grandTotal, credit: 0 });
+            }
+          } else if (isReturnInvoice) {
+            await cbRepo.insert({ ...cbCommon, debit: 0, credit: grandTotal });
+            await cbRepo.insert({ ...cbCommon, debit: grandTotal, credit: 0 });
+          } else {
+            await cbRepo.insert({ ...cbCommon, debit: grandTotal, credit: 0 });
+            await cbRepo.insert({ ...cbCommon, debit: 0, credit: grandTotal });
+          }
+
           return savedHeader.id;
         },
       );
@@ -908,6 +947,29 @@ export class InvoicesService {
         grandTotal,
         costPriceTotal: Math.round(costPriceTotal * 100) / 100,
       });
+
+      // Customer balance ledger: record how this return affects the customer.
+      const cbCustomerId =
+        original.customer_id && /^\d+$/.test(original.customer_id.trim())
+          ? Number(original.customer_id.trim())
+          : null;
+      const cbIsCredit = paidStatus === 'Due';
+      const cbCommon = {
+        branch_id: branch.id,
+        salesman_id: salesman.id,
+        customer_id: cbCustomerId,
+        transaction_type: (cbIsCredit ? 'RET Credit Sale' : 'RET Cash Sale') as CustomerBalanceTransactionType,
+        transaction_number: invoiceNumber,
+        transaction_date: createdAt.toISOString().slice(0, 10),
+        remarks: null,
+      };
+      const cbRepo = manager.getRepository(CustomerBalance);
+      if (cbIsCredit) {
+        await cbRepo.insert({ ...cbCommon, debit: 0, credit: grandTotal });
+      } else {
+        await cbRepo.insert({ ...cbCommon, debit: 0, credit: grandTotal });
+        await cbRepo.insert({ ...cbCommon, debit: grandTotal, credit: 0 });
+      }
 
       return savedHeader.id;
       },

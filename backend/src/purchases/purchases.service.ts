@@ -13,6 +13,9 @@ import { PurchaseDetailEntity } from './purchase-detail.entity.js';
 import { PurchaseReturnDetailEntity } from './purchase-return-detail.entity.js';
 import { PurchaseReturnEntity } from './purchase-return.entity.js';
 import { PurchaseEntity } from './purchase.entity.js';
+import { SupplierBalance } from '../supplier-balance/supplier-balance.entity.js';
+import { Salesman } from '../salesman/salesman.entity.js';
+import type { SupplierBalanceTransactionType } from '../supplier-balance/supplier-balance.entity.js';
 import type {
   Purchase,
   PurchaseLine,
@@ -116,6 +119,17 @@ export class PurchasesService {
         const detailRepo = manager.getRepository(PurchaseDetailEntity);
         const productRepo = manager.getRepository(Product);
         const productUnitRepo = manager.getRepository(ProductUnitEntity);
+        const salesmanRepo = manager.getRepository(Salesman);
+
+        let salesmanId: number | null = dto.salesman_id ?? null;
+        let branchId: number | null = null;
+        if (salesmanId) {
+          const salesman = await salesmanRepo.findOneBy({ id: salesmanId });
+          if (!salesman) {
+            throw new NotFoundException(`Salesman ${salesmanId} was not found`);
+          }
+          branchId = salesman.branch_id;
+        }
 
         const {
           prepared,
@@ -130,6 +144,8 @@ export class PurchasesService {
           purchaseRepo.create({
             purchase_number: purchaseNumber,
             supplier_id: supplier.id,
+            branch_id: branchId,
+            salesman_id: salesmanId,
             supplier_code: supplier.supplier_code,
             supplier_name: supplier.name,
             supplier_vat_number: supplier.vat_number,
@@ -185,6 +201,27 @@ export class PurchasesService {
           }
         }
 
+        // Supplier balance ledger: record how this purchase affects the supplier.
+        const sbGrandTotal = fromCents(subtotalCents + taxCents);
+        const sbCommon = {
+          branch_id: branchId,
+          salesman_id: salesmanId,
+          supplier_id: supplier.id,
+          transaction_type: (dto.paid_status === 'Paid'
+            ? 'Cash Purchase'
+            : 'Credit Purchase') as SupplierBalanceTransactionType,
+          transaction_number: purchaseNumber,
+          transaction_date: createdAt.toISOString().slice(0, 10),
+          remarks: dto.notes?.trim() || null,
+        };
+        const sbRepo = manager.getRepository(SupplierBalance);
+        if (dto.paid_status === 'Paid') {
+          await sbRepo.insert({ ...sbCommon, debit: 0, credit: sbGrandTotal });
+          await sbRepo.insert({ ...sbCommon, debit: sbGrandTotal, credit: 0 });
+        } else {
+          await sbRepo.insert({ ...sbCommon, debit: 0, credit: sbGrandTotal });
+        }
+
         return header.id;
       },
     );
@@ -204,6 +241,17 @@ export class PurchasesService {
       const detailRepo = manager.getRepository(PurchaseDetailEntity);
       const productRepo = manager.getRepository(Product);
       const productUnitRepo = manager.getRepository(ProductUnitEntity);
+      const salesmanRepo = manager.getRepository(Salesman);
+
+      let updateSalesmanId: number | null = dto.salesman_id ?? null;
+      let updateBranchId: number | null = null;
+      if (updateSalesmanId) {
+        const salesman = await salesmanRepo.findOneBy({ id: updateSalesmanId });
+        if (!salesman) {
+          throw new NotFoundException(`Salesman ${updateSalesmanId} was not found`);
+        }
+        updateBranchId = salesman.branch_id;
+      }
 
       const header = await purchaseRepo.findOne({
         where: { id },
@@ -297,6 +345,8 @@ export class PurchasesService {
 
       Object.assign(header, {
         supplier_id: supplier.id,
+        branch_id: updateBranchId,
+        salesman_id: updateSalesmanId,
         supplier_code: supplier.supplier_code,
         supplier_name: supplier.name,
         supplier_vat_number: supplier.vat_number,
@@ -531,6 +581,28 @@ export class PurchasesService {
         await returnDetailRepo.insert(
           preparedRows.map((row) => ({ ...row, return_id: header.id })),
         );
+
+        // Supplier balance ledger: record how this return affects the supplier.
+        const sbGrandTotal = fromCents(grandCents);
+        const isCashPurchase = original.paid_status === 'Paid';
+        const sbCommon = {
+          branch_id: original.branch_id,
+          salesman_id: original.salesman_id,
+          supplier_id: original.supplier_id,
+          transaction_type: (isCashPurchase
+            ? 'Cash Purchase Return'
+            : 'Credit Purchase Return') as SupplierBalanceTransactionType,
+          transaction_number: returnNumber,
+          transaction_date: createdAt.toISOString().slice(0, 10),
+          remarks: dto.return_reason?.trim() || null,
+        };
+        const sbRepo = manager.getRepository(SupplierBalance);
+        if (isCashPurchase) {
+          await sbRepo.insert({ ...sbCommon, debit: sbGrandTotal, credit: 0 });
+          await sbRepo.insert({ ...sbCommon, debit: 0, credit: sbGrandTotal });
+        } else {
+          await sbRepo.insert({ ...sbCommon, debit: sbGrandTotal, credit: 0 });
+        }
 
         return header.id;
       },
@@ -822,6 +894,8 @@ export class PurchasesService {
       id: header.id,
       purchase_number: header.purchase_number,
       supplier_id: header.supplier_id,
+      branch_id: header.branch_id,
+      salesman_id: header.salesman_id,
       supplier_code: header.supplier_code,
       supplier_name: header.supplier_name,
       supplier_vat_number: header.supplier_vat_number,

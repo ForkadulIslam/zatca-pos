@@ -14,6 +14,8 @@ export const purchaseItemSchema = z.object({
 
 export const createPurchaseSchema = z.object({
   supplier_id: idSchema,
+  /** Salesman who made the entry. NULL for a company admin entry. */
+  salesman_id: idSchema.nullish(),
   /** The supplier's own invoice number, when available. */
   supplier_invoice_no: z.string().trim().max(64).nullish(),
   paid_status: z.enum(['Paid', 'Due']).default('Paid'),

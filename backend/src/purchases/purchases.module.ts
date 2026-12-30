@@ -6,6 +6,7 @@ import { PurchaseDetailEntity } from './purchase-detail.entity.js';
 import { PurchaseReturnDetailEntity } from './purchase-return-detail.entity.js';
 import { PurchaseReturnEntity } from './purchase-return.entity.js';
 import { PurchaseEntity } from './purchase.entity.js';
+import { SupplierBalance } from '../supplier-balance/supplier-balance.entity.js';
 import { PurchasesController } from './purchases.controller.js';
 import { PurchasesService } from './purchases.service.js';
 
@@ -16,6 +17,7 @@ import { PurchasesService } from './purchases.service.js';
       PurchaseDetailEntity,
       PurchaseReturnEntity,
       PurchaseReturnDetailEntity,
+      SupplierBalance,
     ]),
     CatalogModule,
     SupplierModule,

@@ -9,12 +9,13 @@ import {
   PackagePlus,
   AlertTriangle,
   CheckCircle2,
-  ListOrdered,
   Pencil
 } from 'lucide-vue-next'
 import { useSupplierStore } from '~/stores/suppliers'
 import { useProductStore } from '~/stores/products'
-import { useLanguage } from '~/composables/useLanguage'
+import { useAuthStore } from '~/stores/auth'
+import { useTenancyStore } from '~/stores/tenancy'
+import { useLanguage } from '~/composables/useLanguage'
 import { useApi, apiErrorMessage } from '~/composables/useApi'
 import { defaultPurchaseUnit, findPurchaseUnit, purchaseUnits, conversionHint, formatQuantity } from '~/utils/units'
 import type { Product } from '~/types/product'
@@ -24,7 +25,9 @@ definePageMeta({ layout: 'admin' })
 
 const supplierStore = useSupplierStore()
 const productStore = useProductStore()
-const { t } = useLanguage()
+const authStore = useAuthStore()
+const tenancyStore = useTenancyStore()
+const { t } = useLanguage()
 const { post, get, put } = useApi()
 const route = useRoute()
 const router = useRouter()
@@ -32,8 +35,9 @@ const router = useRouter()
 onMounted(async () => {
   if (!supplierStore.isLoaded) await supplierStore.fetchSuppliers()
   if (!productStore.isLoaded) await productStore.fetchCatalog()
+  if (!tenancyStore.isLoaded) await tenancyStore.fetchAll()
   await loadEditingPurchase()
-})
+})
 
 // ---------- Edit mode ----------
 const editingPurchaseId = ref<number | null>(null)
@@ -57,7 +61,25 @@ const supplierAddress = computed(() => {
   return [s.street, s.building, s.city_subdivision, s.city, s.postal, s.plot].filter(Boolean).join(', ')
 })
 
-// ---------- Lines ----------
+// ---------- Salesman ----------
+const selectedSalesmanId = ref<number | null>(null)
+const companySalesmen = computed(() => {
+  const companyId = authStore.user?.company_id
+  if (!companyId) return tenancyStore.salesmen
+  return tenancyStore.salesmen.filter(s => s.company_id === companyId)
+})
+watch(companySalesmen, (list) => {
+  if (authStore.isSalesman) {
+    if (!selectedSalesmanId.value) selectedSalesmanId.value = authStore.user!.id
+    return
+  }
+  if (list.length === 0) { selectedSalesmanId.value = null; return }
+  if (!selectedSalesmanId.value || !list.some(s => s.id === selectedSalesmanId.value)) {
+    selectedSalesmanId.value = list[0].id
+  }
+}, { immediate: true })
+
+// ---------- Lines ----------
 interface PurchaseRow {
   id: number
   product: Product | null
@@ -123,9 +145,10 @@ async function loadEditingPurchase() {
     editingPurchaseNumber.value = purchase.purchase_number
     supplierId.value = purchase.supplier_id
     supplierInvoiceNo.value = purchase.supplier_invoice_no ?? ''
-    paidStatus.value = purchase.paid_status
+        paidStatus.value = purchase.paid_status
     paymentMethod.value = purchase.payment_method
     notes.value = purchase.notes ?? ''
+    selectedSalesmanId.value = purchase.salesman_id ?? null
 
     rowSeq = 0
     const mapped: PurchaseRow[] = purchase.items.map(line => {
@@ -156,11 +179,14 @@ function cancelEdit() {
   successMessage.value = ''
   supplierId.value = null
   supplierInvoiceNo.value = ''
-  paidStatus.value = 'Paid'
+    paidStatus.value = 'Paid'
   paymentMethod.value = 'cash'
   notes.value = ''
   lines.value = [emptyRow()]
-  void router.replace({ path: route.path, query: {} })
+  if (authStore.isSalesman) selectedSalesmanId.value = authStore.user!.id
+  else if (companySalesmen.value.length) selectedSalesmanId.value = companySalesmen.value[0].id
+  else selectedSalesmanId.value = null
+  void router.replace({ path: route.path, query: {} })
 }
 
 function addLine() {
@@ -262,6 +288,8 @@ const successMessage = ref('')
 
 function validate(): string {
   if (!supplierId.value) return t('supplierRequired')
+  const salesmanId = authStore.isSalesman ? authStore.user!.id : selectedSalesmanId.value
+  if (!salesmanId) return t('salesmanRequired')
   if (filledLines.value.length === 0) return t('requiredFields')
   for (const line of filledLines.value) {
     const unit = lineUnit(line)
@@ -285,9 +313,10 @@ async function submitPurchase() {
   }
 
   isSubmitting.value = true
-  const payload = {
+    const payload = {
     supplier_id: supplierId.value,
-    supplier_invoice_no: supplierInvoiceNo.value.trim() || null,
+    salesman_id: authStore.isSalesman ? authStore.user!.id : selectedSalesmanId.value,
+    supplier_invoice_no: supplierInvoiceNo.value.trim() || null,
     paid_status: paidStatus.value,
     payment_method: paymentMethod.value,
     notes: notes.value.trim() || null,
@@ -305,20 +334,24 @@ async function submitPurchase() {
       successMessage.value = `${result.purchase_number} — ${t('purchaseUpdated')}`
       editingPurchaseId.value = null
       editingPurchaseNumber.value = null
-      lines.value = [emptyRow()]
+            lines.value = [emptyRow()]
       supplierInvoiceNo.value = ''
       notes.value = ''
       paidStatus.value = 'Paid'
       paymentMethod.value = 'cash'
-      void router.replace({ path: route.path, query: {} })
+      if (authStore.isSalesman) selectedSalesmanId.value = authStore.user!.id
+      else if (companySalesmen.value.length) selectedSalesmanId.value = companySalesmen.value[0].id
+      void router.replace({ path: route.path, query: {} })
     } else {
       const result = await post<Purchase>('/purchases', payload)
       successMessage.value = `${result.purchase_number} — ${t('purchaseSaved')} (+${formatQuantity(stockAdded.value)} ${t('stockQty').toLowerCase()})`
-      lines.value = [emptyRow()]
+            lines.value = [emptyRow()]
       supplierInvoiceNo.value = ''
       notes.value = ''
       paidStatus.value = 'Paid'
-    }
+      if (authStore.isSalesman) selectedSalesmanId.value = authStore.user!.id
+      else if (companySalesmen.value.length) selectedSalesmanId.value = companySalesmen.value[0].id
+    }
     await productStore.fetchCatalog()
   } catch (error) {
     submitError.value = apiErrorMessage(error)
@@ -343,15 +376,14 @@ async function submitPurchase() {
           <p class="text-[11px] text-slate-500">{{ t('purchaseHint') }}</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 flex-wrap">
-        <NuxtLink
-          to="/admin/purchases"
-          class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5"
-          :title="t('purchaseListTitle')"
+            <div class="flex items-center gap-2 flex-wrap">
+        <select
+          v-model.number="selectedSalesmanId"
+          class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"
         >
-          <ListOrdered class="w-4 h-4" />
-          <span class="hidden sm:inline">{{ t('purchaseListMenu') }}</span>
-        </NuxtLink>
+          <option :value="null" disabled>{{ t('salesmanRequired') }}</option>
+          <option v-for="s in companySalesmen" :key="s.id" :value="s.id">{{ s.code }} — {{ s.name }}</option>
+        </select>
         <button
           v-if="editingPurchaseId"
           type="button"
@@ -360,7 +392,7 @@ async function submitPurchase() {
           class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
         >
           {{ t('cancel') }}
-        </button>
+        </button>
         <select
           v-model="paidStatus"
           class="h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 bg-white"

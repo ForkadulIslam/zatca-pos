@@ -36,6 +36,8 @@ export interface Purchase {
   id: number;
   purchase_number: string;
   supplier_id: number;
+  branch_id: number | null;
+  salesman_id: number | null;
   supplier_code: string;
   supplier_name: string;
   supplier_vat_number: string;
