@@ -219,6 +219,8 @@ const translations = {
     unitPriceLabel: 'سعر الوحدة',
     cardRefLabel: 'مرجع مدى',
     invoiceTypeLabel: 'نوع الفاتورة',
+    termsConditionsTitle: 'شروط البيع',
+    termsConditions: '• الضمان ضد عيوب الصناعة فقط ولا يشمل سوء الاستخدام أو آثار وأخطار الحريق والحرارة والكسر.\n• يجب إحضار أصل الفاتورة لدى وكلاء المراوح الأصليين.\n• الاسترجاع أو الاستبدال خلال سبعة أيام من تاريخ الفاتورة، على أن يكون المنتج بنفس حالته عند الشراء.',
 
     // Admin (products & categories)
     dashboard: 'لوحة التحكم',
@@ -775,6 +777,8 @@ const translations = {
     unitPriceLabel: 'Unit Price',
     cardRefLabel: 'Mada Ref',
     invoiceTypeLabel: 'Invoice type',
+    termsConditionsTitle: 'Terms of Sale',
+    termsConditions: '• Warranty covers manufacturing defects only and does not include misuse or damage from fire, heat, or breakage.\n• The original invoice must be presented to authorized dealers of original fans.\n• Returns or exchange are accepted within seven days of the invoice date, provided the product is in the same condition as at purchase.',
 
     // Admin (products & categories)
     dashboard: 'Dashboard',

@@ -455,7 +455,7 @@ function triggerPrint() {
               <div class="border-b-2 border-slate-900 pb-4">
                 <div class="flex items-start justify-between gap-4">
                   <div class="space-y-1 flex-1 min-w-0">
-                <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
+                <h1 class="text-xl sm:text-2xl font-black leading-tight break-words text-[#05954c]">
                   {{ companyName || branchName }}
                 </h1>
                 <p v-if="branchName && companyName" class="text-sm font-bold text-slate-700 break-words">
@@ -496,7 +496,7 @@ function triggerPrint() {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-0 pt-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-300">
                 <div class="pr-3 py-2 text-start">
                   <div class="flex items-center justify-between gap-2">
-                    <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">{{ invoiceHeading }}</p>
+                    <p class="text-base sm:text-lg font-black leading-tight" :class="isErp ? 'text-[#E51C24]' : 'text-slate-900'">{{ invoiceHeading }}</p>
                     <span
                       v-if="invoice.paid_status"
                       class="inline-flex px-2.5 py-1 rounded-md text-[10px] font-bold shrink-0"
@@ -505,7 +505,7 @@ function triggerPrint() {
                       {{ paidLabel(invoice) }}
                     </span>
                   </div>
-                  <p class="text-[11px] font-semibold text-slate-500">{{ invoiceSubheading }}</p>
+                  <p class="text-[11px] font-semibold text-[#E51C24]">{{ invoiceSubheading }}</p>
                   <dl class="text-[11px] space-y-0.5 pt-1.5">
                     <div class="flex justify-between gap-2">
                       <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
@@ -565,7 +565,7 @@ function triggerPrint() {
                   <p class="text-[10px] font-bold text-slate-500">{{ showVat ? t('vatIncluded') : t('vatExcluded') }}</p>
                 </div>
                 <table class="w-full text-[11px] border-collapse border-2 border-slate-400">
-                  <thead class="bg-gradient-to-r from-indigo-600 to-blue-600">
+                  <thead class="bg-gradient-to-r from-[#F58A16] to-[#D46E0D]">
                     <tr class="text-white">
                       <th class="px-2 py-2 text-start font-bold w-8 border border-slate-400">#</th>
                       <th class="px-2 py-2 text-start font-bold border border-slate-400">{{ t('productLabel') }}</th>
@@ -606,7 +606,9 @@ function triggerPrint() {
 
               <!-- QR, totals and footer -->
               <div class="flex flex-col sm:flex-row justify-between gap-4 pt-4 break-inside-avoid">
-                <div class="flex items-start gap-3">
+                <div class="flex-1 min-w-0 text-[10px] text-slate-700 space-y-1">
+                  <p class="text-[11px] font-bold text-slate-900">{{ t('termsConditionsTitle') }}</p>
+                  <p class="whitespace-pre-line leading-snug">{{ t('termsConditions') }}</p>
                 </div>
                 <div class="w-full sm:w-64 shrink-0">
                   <table class="w-full text-xs border-collapse border-2 border-slate-400">
@@ -623,7 +625,7 @@ function triggerPrint() {
                         <td class="px-2 py-1">{{ t('vatRate') }}<template v-if="vatRatesLabel"> ({{ vatRatesLabel }})</template></td>
                         <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(totals.tax) }} {{ t('sar') }}</td>
                       </tr>
-                      <tr class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black">
+                      <tr class="bg-gradient-to-r from-[#F58A16] to-[#D46E0D] text-white font-black">
                         <td class="px-2 py-1.5">{{ showVat ? t('netPayable') : t('totalExclVat') }}</td>
                         <td class="px-2 py-1.5 text-end font-mono tabular-nums">{{ money(showVat ? totals.grand : totals.net) }} {{ t('sar') }}</td>
                       </tr>
@@ -632,9 +634,6 @@ function triggerPrint() {
                 </div>
               </div>
 
-              <div class="pt-4 mt-4 border-t border-slate-200 text-center">
-                <p class="text-xs font-bold text-slate-700">{{ t('thanksCustomer') }}</p>
-              </div>
             </div>
           </div>
 

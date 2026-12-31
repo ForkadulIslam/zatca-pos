@@ -403,7 +403,7 @@ function triggerPrint() {
             <div class="pt-4">
               <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">{{ t('purchaseLines') }}</p>
               <table class="w-full text-[11px] border-collapse border-2 border-slate-400">
-                <thead class="bg-gradient-to-r from-indigo-600 to-blue-600">
+                <thead class="bg-gradient-to-r from-[#F58A16] to-[#D46E0D]">
                   <tr class="text-white">
                     <th class="px-2 py-2 text-start font-bold w-8 border border-slate-400">#</th>
                     <th class="px-2 py-2 text-start font-bold border border-slate-400">{{ t('productLabel') }}</th>
@@ -470,7 +470,7 @@ function triggerPrint() {
                       <td class="px-2 py-1">{{ t('vatRate') }}</td>
                       <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(purchaseReturn.tax_amount) }} {{ t('sar') }}</td>
                     </tr>
-                    <tr class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black">
+                    <tr class="bg-gradient-to-r from-[#F58A16] to-[#D46E0D] text-white font-black">
                       <td class="px-2 py-1.5">{{ t('refundTotalLabel') }}</td>
                       <td class="px-2 py-1.5 text-end font-mono tabular-nums">{{ money(purchaseReturn.grand_total) }} {{ t('sar') }}</td>
                     </tr>
