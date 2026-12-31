@@ -7,6 +7,12 @@ export default defineNuxtConfig({
   // The NestJS API owns port 3000, so the frontend dev server uses 3001.
   devServer: { port: 3001 },
 
+  // Keep Nuxt's Nitro dev server off port 3000 so it does not clash with
+  // the NestJS API that owns that port.
+  nitro: {
+    devServer: { port: 3002 }
+  },
+
   modules: [
     '@nuxtjs/tailwindcss',
     '@pinia/nuxt'

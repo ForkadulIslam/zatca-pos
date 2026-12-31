@@ -322,7 +322,15 @@ function updatePrintPageStyle() {
     document.head.appendChild(style)
   }
   style.textContent = mode.value === 'a4'
-    ? '@page { size: A4 portrait; margin: 10mm; }'
+    ? `@media print {
+      @page { size: A4 portrait; margin: 0; }
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .lh-header { position: fixed; top: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+      .lh-footer { position: fixed; bottom: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+      .lh-watermark { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 52%; opacity: 0.08; z-index: 0; pointer-events: none; }
+      .lh-body { position: relative; z-index: 2; padding: 42mm 16mm 34mm 16mm; }
+    }`
     : '@page { size: 80mm auto; margin: 2mm; }'
 }
 
@@ -436,214 +444,197 @@ function triggerPrint() {
           <div
             v-if="mode === 'a4'"
             data-print-root="a4"
-            class="mx-auto w-full max-w-[190mm] bg-white text-slate-900 rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8"
+            class="lh-page relative bg-white text-slate-900"
           >
-            <!-- Row 1: Seller / company info -->
-            <div class="border-b-2 border-slate-900 pb-4 space-y-1">
-              <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
-                {{ companyName || branchName }}
-              </h1>
-              <p v-if="branchName && companyName" class="text-sm font-bold text-slate-700 break-words">
-                {{ branchName }}
-              </p>
-              <p v-if="branchLocation" class="text-xs text-slate-500 break-words">
-                {{ branchLocation }}
-              </p>
-              <p v-if="companyAddress" class="text-xs text-slate-500 break-words">
-                {{ companyAddress }}
-              </p>
-              <p class="text-xs text-slate-600 break-words">
-                <span v-if="sellerCrn">
-                  <span class="font-bold">{{ t('crnLabel') }}:</span>
-                  <span class="font-mono font-bold" dir="ltr">{{ sellerCrn }}</span>
-                </span>
-                <span v-if="sellerCrn && sellerPhone" class="mx-1.5">·</span>
-                <span v-if="sellerPhone">
-                  <span class="font-bold">{{ t('phoneLabel') }}:</span>
-                  <span class="font-mono font-bold" dir="ltr">{{ sellerPhone }}</span>
-                </span>
-                <span v-if="(sellerCrn || sellerPhone) && sellerVat" class="mx-1.5">·</span>
-                <span>
-                  <span class="font-bold">{{ t('vatNumber') }}:</span>
-                  <span class="font-mono font-bold" dir="ltr">{{ sellerVat }}</span>
-                </span>
-              </p>
-            </div>
+            <img class="lh-header" src="/letterhead/header.jpg" alt="Header" />
+            <img class="lh-footer" src="/letterhead/footer.png" alt="Footer" />
+            <img class="lh-watermark" src="/letterhead/logo.png" alt="" />
 
-            <!-- Row 2: Customer info -->
-            <div v-if="customerName || customerDetails" class="pt-4">
-              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('customerNameLabel') }}</p>
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mt-0.5 text-[11px] text-slate-600">
-                  <p class="text-xs font-bold text-slate-800 break-words">
-                    {{ customerDetails?.name || customerName || '—' }}
-                  </p>
-                  <p v-if="customerDetails?.vat_number">
-                    <span class="font-bold">{{ t('vatNumber') }}:</span>
-                    <span class="font-mono" dir="ltr">{{ customerDetails.vat_number }}</span>
-                  </p>
-                  <p v-if="customerDetails?.crn">
-                    <span class="font-bold">{{ t('crnLabel') }}:</span>
-                    <span class="font-mono" dir="ltr">{{ customerDetails.crn }}</span>
-                  </p>
-                  <p v-if="customerDetails?.phone">
-                    <span class="font-bold">{{ t('phoneLabel') }}:</span>
-                    <span class="font-mono" dir="ltr">{{ customerDetails.phone }}</span>
-                  </p>
-                  <p v-if="customerDetails?.email">
-                    <span class="font-bold">{{ t('emailLabel') }}:</span>
-                    <span class="font-mono" dir="ltr">{{ customerDetails.email }}</span>
-                  </p>
-                  <p v-if="!customerDetails && invoice.customer_id" class="text-[10px] text-slate-500 font-mono" dir="ltr">
-                    #{{ invoice.customer_id }}
-                  </p>
-                </div>
-                <p v-if="customerAddress" class="text-[11px] text-slate-500 mt-0.5 break-words">
-                  {{ customerAddress }}
+            <div class="lh-body">
+              <!-- Row 1: Seller / company info -->
+              <div class="border-b-2 border-slate-900 pb-4">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="space-y-1 flex-1 min-w-0">
+                <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
+                  {{ companyName || branchName }}
+                </h1>
+                <p v-if="branchName && companyName" class="text-sm font-bold text-slate-700 break-words">
+                  {{ branchName }}
                 </p>
-              </div>
-            </div>
-
-            <!-- Row 3: Invoice summary -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-4">
-              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">{{ invoiceHeading }}</p>
-                <p class="text-[11px] font-semibold text-slate-500">{{ invoiceSubheading }}</p>
-                <dl class="text-[11px] space-y-0.5 pt-1.5">
-                  <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
-                    <dd class="font-mono font-bold" dir="ltr">{{ invoiceNumber }}</dd>
-                  </div>
-                  <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('originalInvoiceLabel') }}:</dt>
-                    <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_reference }}</dd>
-                  </div>
-                  <div v-if="invoice.return_reason" class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('returnReasonPrintLabel') }}:</dt>
-                    <dd class="font-semibold break-words text-end">{{ invoice.return_reason }}</dd>
-                  </div>
-                  <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('date') }}:</dt>
-                    <dd class="font-mono">{{ formatDateTime(invoice.created_at) }}</dd>
-                  </div>
-                  <div class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('cashier') }}:</dt>
-                    <dd class="font-semibold">{{ cashierName }}</dd>
-                  </div>
-                  <div v-if="!isQuotation" class="flex justify-between gap-2">
-                    <dt class="text-slate-500">{{ t('invoiceTypeLabel') }}:</dt>
-                    <dd class="font-mono font-bold">{{ invoice.invoice_type }}</dd>
-                  </div>
-                </dl>
-              </div>
-              <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{{ t('paymentMethod') }}</p>
-                  <span
-                    v-if="invoice.paid_status"
-                    class="inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold"
-                    :class="invoice.paid_status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
-                  >
-                    {{ paidLabel(invoice) }}
+                <p v-if="branchLocation" class="text-xs text-slate-500 break-words">
+                  {{ branchLocation }}
+                </p>
+                <p class="text-xs text-slate-600 break-words">
+                  <span v-if="sellerCrn">
+                    <span class="font-bold">{{ t('crnLabel') }}:</span>
+                    <span class="font-mono font-bold" dir="ltr">{{ sellerCrn }}</span>
                   </span>
-                </div>
-                <p class="text-xs font-bold text-slate-800 uppercase">{{ t(invoice.payment.method) }}</p>
-                <div class="text-[10px] text-slate-500 space-y-0.5 mt-0.5">
-                  <p v-if="invoice.payment.cash_tendered">
-                    {{ t('tenderedAmount') }}: <span class="font-mono">{{ money(invoice.payment.cash_tendered) }} {{ t('sar') }}</span>
-                  </p>
-                  <p v-if="invoice.payment.cash_change">
-                    {{ t('changeDue') }}: <span class="font-mono">{{ money(invoice.payment.cash_change) }} {{ t('sar') }}</span>
-                  </p>
-                  <p v-if="invoice.payment.card_ref">
-                    {{ t('cardRefLabel') }}: <span class="font-mono" dir="ltr">{{ invoice.payment.card_ref }}</span>
-                  </p>
+                  <span v-if="sellerCrn && sellerPhone" class="mx-1.5">·</span>
+                  <span v-if="sellerPhone">
+                    <span class="font-bold">{{ t('phoneLabel') }}:</span>
+                    <span class="font-mono font-bold" dir="ltr">{{ sellerPhone }}</span>
+                  </span>
+                  <span v-if="(sellerCrn || sellerPhone) && sellerVat" class="mx-1.5">·</span>
+                  <span>
+                    <span class="font-bold">{{ t('vatNumber') }}:</span>
+                    <span class="font-mono font-bold" dir="ltr">{{ sellerVat }}</span>
+                  </span>
+                </p>
+                  </div>
+                  <div class="shrink-0 text-end">
+                    <img
+                      v-if="qrDataUrl && !isQuotation"
+                      :src="qrDataUrl"
+                      alt="ZATCA QR"
+                      class="w-24 h-24 border border-slate-200 p-1 bg-white"
+                    >
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <!-- Line items -->
-            <div class="pt-4">
-              <div class="flex items-center justify-between gap-2 mb-1.5">
-                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ t('invoiceLineItems') }}</p>
-                <p class="text-[10px] font-bold text-slate-500">{{ showVat ? t('vatIncluded') : t('vatExcluded') }}</p>
-              </div>
-              <table class="w-full text-[11px] border border-slate-200">
-                <thead class="bg-slate-100">
-                  <tr class="text-slate-600">
-                    <th class="px-2 py-2 text-start font-bold w-8">#</th>
-                    <th class="px-2 py-2 text-start font-bold">{{ t('productLabel') }}</th>
-                    <th class="px-2 py-2 text-center font-bold">{{ t('qty') }}</th>
-                    <th class="px-2 py-2 text-center font-bold hidden sm:table-cell">{{ t('unit') }}</th>
-                    <th class="px-2 py-2 text-end font-bold">{{ t('unitPriceLabel') }}</th>
-                    <th v-if="hasLineDiscount" class="px-2 py-2 text-end font-bold">{{ t('discount') }}</th>
-                    <th v-if="showVat" class="px-2 py-2 text-end font-bold">{{ t('vatAmount') }}</th>
-                    <th class="px-2 py-2 text-end font-bold">{{ t('total') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(line, idx) in lines" :key="line.key" class="border-t border-slate-200 align-top">
-                    <td class="px-2 py-1.5 font-mono text-slate-500">{{ idx + 1 }}</td>
-                    <td class="px-2 py-1.5">
-                      <p class="font-semibold text-slate-900 break-words">{{ line.title }}</p>
-                      <p v-if="line.sku" class="text-[9px] text-slate-400 font-mono" dir="ltr">{{ line.sku }}</p>
-                    </td>
-                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">
-                      {{ formatQuantity(line.quantity) }}<span v-if="line.unitCode" class="sm:hidden text-[9px] text-slate-500"> {{ line.unitCode }}</span>
-                    </td>
-                    <td class="px-2 py-1.5 text-center whitespace-nowrap hidden sm:table-cell">{{ line.unitCode }}</td>
-                    <td class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">{{ money(displayUnitPrice(line)) }}</td>
-                    <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">
-                      {{ line.discount > 0 ? `-${money(displayDiscount(line))}` : '—' }}
-                    </td>
-                    <td v-if="showVat" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">{{ money(line.tax) }}</td>
-                    <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap">{{ money(displayLineTotal(line)) }}</td>
-                  </tr>
-                  <tr v-if="lines.length === 0">
-                    <td :colspan="hasLineDiscount ? (showVat ? 8 : 7) : (showVat ? 7 : 6)" class="px-2 py-4 text-center text-slate-400">
-                      {{ t('cartEmpty') }}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
+              <!-- Row 2: Invoice info -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-0 pt-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-300">
+                <div class="pr-3 py-2 text-start">
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-base sm:text-lg font-black text-slate-900 leading-tight">{{ invoiceHeading }}</p>
+                    <span
+                      v-if="invoice.paid_status"
+                      class="inline-flex px-2.5 py-1 rounded-md text-[10px] font-bold shrink-0"
+                      :class="invoice.paid_status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
+                    >
+                      {{ paidLabel(invoice) }}
+                    </span>
+                  </div>
+                  <p class="text-[11px] font-semibold text-slate-500">{{ invoiceSubheading }}</p>
+                  <dl class="text-[11px] space-y-0.5 pt-1.5">
+                    <div class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('invoiceNo') }}:</dt>
+                      <dd class="font-mono font-bold" dir="ltr">{{ invoiceNumber }}</dd>
+                    </div>
+                    <div v-if="invoice.invoice_reference" class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('originalInvoiceLabel') }}:</dt>
+                      <dd class="font-mono font-bold" dir="ltr">{{ invoice.invoice_reference }}</dd>
+                    </div>
+                    <div v-if="invoice.return_reason" class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('returnReasonPrintLabel') }}:</dt>
+                      <dd class="font-semibold break-words text-end">{{ invoice.return_reason }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('date') }}:</dt>
+                      <dd class="font-mono">{{ formatDateTime(invoice.created_at) }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('cashier') }}:</dt>
+                      <dd class="font-semibold">{{ cashierName }}</dd>
+                    </div>
+                    <div v-if="!isQuotation" class="flex justify-between gap-2">
+                      <dt class="text-slate-500">{{ t('invoiceTypeLabel') }}:</dt>
+                      <dd class="font-mono font-bold">{{ invoice.invoice_type }}</dd>
+                    </div>
 
-            <!-- QR, totals and footer -->
-            <div class="flex flex-col sm:flex-row justify-between gap-4 pt-4 break-inside-avoid">
-              <div class="flex items-start gap-3">
-                <img
-                  v-if="qrDataUrl && !isQuotation"
-                  :src="qrDataUrl"
-                  alt="ZATCA QR"
-                  class="w-28 h-28 border border-slate-200 p-1 bg-white shrink-0"
-                >
-                <div class="max-w-[250px] space-y-1">
-                  <p v-if="showVat && !isQuotation" class="text-[9px] text-slate-500 leading-snug">{{ complianceNotice }}</p>
-                  <p v-if="!showVat" class="text-[10px] font-bold text-slate-600">{{ t('vatExcluded') }}</p>
+                  </dl>
+                </div>
+                <div v-if="customerName || customerDetails" class="px-3 py-2 text-[11px] space-y-0.5 text-end">
+                  <p class="text-xs font-bold text-slate-800 break-words">
+                    Customer Name: {{ customerDetails?.name }}
+                  </p>
+                  <p class="text-slate-600 break-words">
+                    <span v-if="customerDetails?.vat_number">
+                      <span class="font-bold">{{ t('vatNumber') }}:</span>
+                      <span class="font-mono" dir="ltr">{{ customerDetails.vat_number }}</span>
+                    </span>
+                    <span v-if="customerDetails?.vat_number && (customerDetails?.crn || invoice.customer_id)" class="mx-1.5">·</span>
+                    <span v-if="customerDetails?.crn">
+                      <span class="font-bold">{{ t('crnLabel') }}:</span>
+                      <span class="font-mono" dir="ltr">{{ customerDetails.crn }}</span>
+                    </span>
+                    <span v-if="!customerDetails && invoice.customer_id" class="text-[10px] text-slate-500 font-mono" dir="ltr">
+                      #{{ invoice.customer_id }}
+                    </span>
+                  </p>
+                  <p v-if="customerAddress" class="text-slate-500 break-words">
+                    Address: {{ customerAddress }}
+                  </p>
                 </div>
               </div>
-              <div class="w-full sm:w-64 space-y-1 text-xs shrink-0">
-                <div class="flex justify-between gap-2">
-                  <span class="text-slate-600">{{ t('subtotalExclTax') }}</span>
-                  <span class="font-mono tabular-nums">{{ money(totals.subtotal) }} {{ t('sar') }}</span>
-                </div>
-                <div v-if="totals.discount > 0" class="flex justify-between gap-2 text-rose-600">
-                  <span>{{ t('discountTotal') }}</span>
-                  <span class="font-mono tabular-nums">-{{ money(totals.discount) }} {{ t('sar') }}</span>
-                </div>
-                <div v-if="showVat" class="flex justify-between gap-2 text-slate-600">
-                  <span>{{ t('vatRate') }}<template v-if="vatRatesLabel"> ({{ vatRatesLabel }})</template></span>
-                  <span class="font-mono tabular-nums">{{ money(totals.tax) }} {{ t('sar') }}</span>
-                </div>
-                <div class="flex justify-between gap-2 pt-1.5 mt-1 border-t border-slate-300 text-sm font-black">
-                  <span>{{ showVat ? t('netPayable') : t('totalExclVat') }}</span>
-                  <span class="font-mono tabular-nums">{{ money(showVat ? totals.grand : totals.net) }} {{ t('sar') }}</span>
-                </div>
-              </div>
-            </div>
 
-            <div class="pt-4 mt-4 border-t border-slate-200 text-center">
-              <p class="text-xs font-bold text-slate-700">{{ t('thanksCustomer') }}</p>
+              <!-- Row 4: Line items -->
+              <div class="pt-4">
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">{{ t('invoiceLineItems') }}</p>
+                  <p class="text-[10px] font-bold text-slate-500">{{ showVat ? t('vatIncluded') : t('vatExcluded') }}</p>
+                </div>
+                <table class="w-full text-[11px] border-collapse border-2 border-slate-400">
+                  <thead class="bg-gradient-to-r from-indigo-600 to-blue-600">
+                    <tr class="text-white">
+                      <th class="px-2 py-2 text-start font-bold w-8 border border-slate-400">#</th>
+                      <th class="px-2 py-2 text-start font-bold border border-slate-400">{{ t('productLabel') }}</th>
+                      <th class="px-2 py-2 text-center font-bold border border-slate-400">{{ t('qty') }}</th>
+                      <th class="px-2 py-2 text-center font-bold hidden sm:table-cell border border-slate-400">{{ t('unit') }}</th>
+                      <th class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('unitPriceLabel') }}</th>
+                      <th v-if="hasLineDiscount" class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('discount') }}</th>
+                      <th v-if="showVat" class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('vatAmount') }}</th>
+                      <th class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('total') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(line, idx) in lines" :key="line.key" class="align-top">
+                      <td class="px-2 py-1.5 font-mono text-slate-500 border border-slate-400">{{ idx + 1 }}</td>
+                      <td class="px-2 py-1.5 border border-slate-400">
+                        <p class="font-semibold text-slate-900 break-words">{{ line.title }}</p>
+                        <p v-if="line.sku" class="text-[9px] text-slate-400 font-mono" dir="ltr">{{ line.sku }}</p>
+                      </td>
+                      <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap border border-slate-400">
+                        {{ formatQuantity(line.quantity) }}<span v-if="line.unitCode" class="sm:hidden text-[9px] text-slate-500"> {{ line.unitCode }}</span>
+                      </td>
+                      <td class="px-2 py-1.5 text-center whitespace-nowrap hidden sm:table-cell border border-slate-400">{{ line.unitCode }}</td>
+                      <td class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap border border-slate-400">{{ money(displayUnitPrice(line)) }}</td>
+                      <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap border border-slate-400">
+                        {{ line.discount > 0 ? `-${money(displayDiscount(line))}` : '—' }}
+                      </td>
+                      <td v-if="showVat" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap border border-slate-400">{{ money(line.tax) }}</td>
+                      <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap border border-slate-400">{{ money(displayLineTotal(line)) }}</td>
+                    </tr>
+                    <tr v-if="lines.length === 0">
+                      <td :colspan="hasLineDiscount ? (showVat ? 8 : 7) : (showVat ? 7 : 6)" class="px-2 py-4 text-center text-slate-400 border border-slate-400">
+                        {{ t('cartEmpty') }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- QR, totals and footer -->
+              <div class="flex flex-col sm:flex-row justify-between gap-4 pt-4 break-inside-avoid">
+                <div class="flex items-start gap-3">
+                </div>
+                <div class="w-full sm:w-64 shrink-0">
+                  <table class="w-full text-xs border-collapse border-2 border-slate-400">
+                    <tbody>
+                      <tr class="border-b border-slate-400">
+                        <td class="px-2 py-1 text-slate-600">{{ t('subtotalExclTax') }}</td>
+                        <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(totals.subtotal) }} {{ t('sar') }}</td>
+                      </tr>
+                      <tr v-if="totals.discount > 0" class="border-b border-slate-400 text-rose-600">
+                        <td class="px-2 py-1">{{ t('discountTotal') }}</td>
+                        <td class="px-2 py-1 text-end font-mono tabular-nums">-{{ money(totals.discount) }} {{ t('sar') }}</td>
+                      </tr>
+                      <tr v-if="showVat" class="border-b border-slate-400 text-slate-600">
+                        <td class="px-2 py-1">{{ t('vatRate') }}<template v-if="vatRatesLabel"> ({{ vatRatesLabel }})</template></td>
+                        <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(totals.tax) }} {{ t('sar') }}</td>
+                      </tr>
+                      <tr class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black">
+                        <td class="px-2 py-1.5">{{ showVat ? t('netPayable') : t('totalExclVat') }}</td>
+                        <td class="px-2 py-1.5 text-end font-mono tabular-nums">{{ money(showVat ? totals.grand : totals.net) }} {{ t('sar') }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="pt-4 mt-4 border-t border-slate-200 text-center">
+                <p class="text-xs font-bold text-slate-700">{{ t('thanksCustomer') }}</p>
+              </div>
             </div>
           </div>
 
@@ -848,3 +839,14 @@ function triggerPrint() {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.lh-page { width: 210mm; margin: 0 auto; position: relative; min-height: 297mm; }
+@media screen {
+  .lh-page { box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+  .lh-header { position: absolute; top: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+  .lh-footer { position: absolute; bottom: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+  .lh-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 52%; opacity: 0.08; z-index: 0; pointer-events: none; }
+  .lh-body { position: relative; z-index: 2; padding: 42mm 16mm 34mm 16mm; }
+}
+</style>

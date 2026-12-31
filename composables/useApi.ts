@@ -13,10 +13,14 @@ function resolveApiBase(configured: string): string {
   if (value) return value.replace(/\/+$/, '')
 
   if (typeof window !== 'undefined' && window.location.hostname) {
-    return `${window.location.protocol}//${window.location.hostname}:3000/api`
+    // Use 127.0.0.1 for localhost so the browser talks to the NestJS API
+    // (port 3000) instead of the Nuxt Nitro dev server that also binds
+    // to localhost:3000 over IPv6.
+    const host = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname
+    return `${window.location.protocol}//${host}:3000/api`
   }
 
-  return 'http://localhost:3000/api'
+  return 'http://127.0.0.1:3000/api'
 }
 
 /**

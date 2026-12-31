@@ -131,7 +131,7 @@ watch(
   { immediate: true }
 )
 
-const PRINT_STYLE_ID = 'invoice-print-page'
+const PRINT_STYLE_ID = 'purchase-print-page'
 function updatePrintPageStyle() {
   if (typeof document === 'undefined') return
   let style = document.getElementById(PRINT_STYLE_ID) as HTMLStyleElement | null
@@ -145,7 +145,15 @@ function updatePrintPageStyle() {
     document.head.appendChild(style)
   }
   style.textContent = mode.value === 'a4'
-    ? '@page { size: A4 portrait; margin: 10mm; }'
+    ? `@media print {
+      @page { size: A4 portrait; margin: 0; }
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .lh-header { position: fixed; top: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+      .lh-footer { position: fixed; bottom: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+      .lh-watermark { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 52%; opacity: 0.08; z-index: 0; pointer-events: none; }
+      .lh-body { position: relative; z-index: 2; padding: 42mm 16mm 34mm 16mm; }
+    }`
     : '@page { size: 80mm auto; margin: 2mm; }'
 }
 
@@ -234,8 +242,12 @@ function triggerPrint() {
           <div
             v-if="mode === 'a4'"
             data-print-root="a4"
-            class="mx-auto w-full max-w-[190mm] bg-white text-slate-900 rounded-xl border border-slate-200 shadow-sm p-5 sm:p-8"
+            class="lh-page relative bg-white text-slate-900"
           >
+            <img class="lh-header" src="/letterhead/header.jpg" alt="Header" />
+            <img class="lh-footer" src="/letterhead/footer.png" alt="Footer" />
+            <img class="lh-watermark" src="/letterhead/logo.png" alt="" />
+            <div class="lh-body">
             <!-- Company header -->
             <div class="border-b-2 border-slate-900 pb-4 space-y-1">
               <h1 class="text-xl sm:text-2xl font-black leading-tight break-words">
@@ -329,39 +341,39 @@ function triggerPrint() {
             <!-- Line items -->
             <div class="pt-4">
               <p class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">{{ t('purchaseLines') }}</p>
-              <table class="w-full text-[11px] border border-slate-200">
-                <thead class="bg-slate-100">
-                  <tr class="text-slate-600">
-                    <th class="px-2 py-2 text-start font-bold w-8">#</th>
-                    <th class="px-2 py-2 text-start font-bold">{{ t('productLabel') }}</th>
-                    <th class="px-2 py-2 text-center font-bold">{{ t('qty') }}</th>
-                    <th class="px-2 py-2 text-center font-bold hidden sm:table-cell">{{ t('unit') }}</th>
-                    <th class="px-2 py-2 text-end font-bold">{{ t('unitCost') }}</th>
-                    <th v-if="hasLineDiscount" class="px-2 py-2 text-end font-bold">{{ t('discount') }}</th>
-                    <th class="px-2 py-2 text-center font-bold">{{ t('vatRate') }}</th>
-                    <th class="px-2 py-2 text-end font-bold">{{ t('total') }}</th>
+              <table class="w-full text-[11px] border-collapse border-2 border-slate-400">
+                <thead class="bg-gradient-to-r from-indigo-600 to-blue-600">
+                  <tr class="text-white">
+                    <th class="px-2 py-2 text-start font-bold w-8 border border-slate-400">#</th>
+                    <th class="px-2 py-2 text-start font-bold border border-slate-400">{{ t('productLabel') }}</th>
+                    <th class="px-2 py-2 text-center font-bold border border-slate-400">{{ t('qty') }}</th>
+                    <th class="px-2 py-2 text-center font-bold hidden sm:table-cell border border-slate-400">{{ t('unit') }}</th>
+                    <th class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('unitCost') }}</th>
+                    <th v-if="hasLineDiscount" class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('discount') }}</th>
+                    <th class="px-2 py-2 text-center font-bold border border-slate-400">{{ t('vatRate') }}</th>
+                    <th class="px-2 py-2 text-end font-bold border border-slate-400">{{ t('total') }}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(line, idx) in lines" :key="line.key" class="border-t border-slate-200 align-top">
-                    <td class="px-2 py-1.5 font-mono text-slate-500">{{ idx + 1 }}</td>
-                    <td class="px-2 py-1.5">
+                  <tr v-for="(line, idx) in lines" :key="line.key" class="align-top">
+                    <td class="px-2 py-1.5 font-mono text-slate-500 border border-slate-400">{{ idx + 1 }}</td>
+                    <td class="px-2 py-1.5 border border-slate-400">
                       <p class="font-semibold text-slate-900 break-words">{{ line.title }}</p>
                       <p v-if="line.sku" class="text-[9px] text-slate-400 font-mono" dir="ltr">{{ line.sku }}</p>
                     </td>
-                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">
+                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap border border-slate-400">
                       {{ formatQuantity(line.quantity) }}<span v-if="line.unit" class="sm:hidden text-[9px] text-slate-500"> {{ line.unit }}</span>
                     </td>
-                    <td class="px-2 py-1.5 text-center whitespace-nowrap hidden sm:table-cell">{{ line.unit }}</td>
-                    <td class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">{{ money(line.unitCost) }}</td>
-                    <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap">
+                    <td class="px-2 py-1.5 text-center whitespace-nowrap hidden sm:table-cell border border-slate-400">{{ line.unit }}</td>
+                    <td class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap border border-slate-400">{{ money(line.unitCost) }}</td>
+                    <td v-if="hasLineDiscount" class="px-2 py-1.5 text-end font-mono tabular-nums whitespace-nowrap border border-slate-400">
                       {{ line.discount > 0 ? `-${money(line.discount)}` : '—' }}
                     </td>
-                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap">{{ money(line.tax) }}</td>
-                    <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap">{{ money(line.gross) }}</td>
+                    <td class="px-2 py-1.5 text-center font-mono tabular-nums whitespace-nowrap border border-slate-400">{{ money(line.tax) }}</td>
+                    <td class="px-2 py-1.5 text-end font-mono font-bold tabular-nums whitespace-nowrap border border-slate-400">{{ money(line.gross) }}</td>
                   </tr>
                   <tr v-if="lines.length === 0">
-                    <td :colspan="hasLineDiscount ? 8 : 7" class="px-2 py-4 text-center text-slate-400">
+                    <td :colspan="hasLineDiscount ? 8 : 7" class="px-2 py-4 text-center text-slate-400 border border-slate-400">
                       {{ t('purchaseLines') }}
                     </td>
                   </tr>
@@ -371,24 +383,29 @@ function triggerPrint() {
 
             <!-- Totals -->
             <div class="flex justify-end pt-4 break-inside-avoid">
-              <div class="w-full sm:w-64 space-y-1 text-xs shrink-0">
-                <div class="flex justify-between gap-2">
-                  <span class="text-slate-600">{{ t('subtotalExclTax') }}</span>
-                  <span class="font-mono tabular-nums">{{ money(purchase.subtotal) }} {{ t('sar') }}</span>
-                </div>
-                <div v-if="purchase.discount_amount > 0" class="flex justify-between gap-2 text-rose-600">
-                  <span>{{ t('discountTotal') }}</span>
-                  <span class="font-mono tabular-nums">-{{ money(purchase.discount_amount) }} {{ t('sar') }}</span>
-                </div>
-                <div class="flex justify-between gap-2 text-slate-600">
-                  <span>{{ t('vatRate') }}</span>
-                  <span class="font-mono tabular-nums">{{ money(purchase.tax_amount) }} {{ t('sar') }}</span>
-                </div>
-                <div class="flex justify-between gap-2 pt-1.5 mt-1 border-t border-slate-300 text-sm font-black">
-                  <span>{{ t('grandTotal') }}</span>
-                  <span class="font-mono tabular-nums">{{ money(purchase.grand_total) }} {{ t('sar') }}</span>
-                </div>
+              <div class="w-full sm:w-64 shrink-0">
+                <table class="w-full text-xs border-collapse border-2 border-slate-400">
+                  <tbody>
+                    <tr class="border-b border-slate-400">
+                      <td class="px-2 py-1 text-slate-600">{{ t('subtotalExclTax') }}</td>
+                      <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(purchase.subtotal) }} {{ t('sar') }}</td>
+                    </tr>
+                    <tr v-if="purchase.discount_amount > 0" class="border-b border-slate-400 text-rose-600">
+                      <td class="px-2 py-1">{{ t('discountTotal') }}</td>
+                      <td class="px-2 py-1 text-end font-mono tabular-nums">-{{ money(purchase.discount_amount) }} {{ t('sar') }}</td>
+                    </tr>
+                    <tr class="border-b border-slate-400 text-slate-600">
+                      <td class="px-2 py-1">{{ t('vatRate') }}</td>
+                      <td class="px-2 py-1 text-end font-mono tabular-nums">{{ money(purchase.tax_amount) }} {{ t('sar') }}</td>
+                    </tr>
+                    <tr class="bg-gradient-to-r from-indigo-600 to-blue-600 text-white font-black">
+                      <td class="px-2 py-1.5">{{ t('grandTotal') }}</td>
+                      <td class="px-2 py-1.5 text-end font-mono tabular-nums">{{ money(purchase.grand_total) }} {{ t('sar') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
+            </div>
             </div>
           </div>
 
@@ -542,3 +559,14 @@ function triggerPrint() {
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.lh-page { width: 210mm; margin: 0 auto; position: relative; min-height: 297mm; }
+@media screen {
+  .lh-page { box-shadow: 0 4px 24px rgba(0,0,0,0.08); }
+  .lh-header { position: absolute; top: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+  .lh-footer { position: absolute; bottom: 0; left: 0; right: 0; width: 100%; height: auto; z-index: 1; }
+  .lh-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 52%; opacity: 0.08; z-index: 0; pointer-events: none; }
+  .lh-body { position: relative; z-index: 2; padding: 42mm 16mm 34mm 16mm; }
+}
+</style>
